@@ -22,8 +22,8 @@ export function createCodexAdapter(options: {workdir: string; env?: NodeJS.Proce
           if (!started) { early ??= error; return; }
           if (settled) return; settled = true;
           for (const call of pending.values()) call.reject(error || new BackendError('PROCESS_EXIT'));
-          // Close stdin so a persisted thread is flushed; kill only if the server does not exit.
-          const timer = setTimeout(() => killGroup(child), 10000);
+          // Close stdin so a persisted thread is flushed; kill at once on failure, or if it does not exit.
+          const timer = setTimeout(() => killGroup(child), error ? 0 : 10000);
           child.stdin!.end();
           closed.then(() => { clearTimeout(timer); if (error) reject(error); else resolve(value); });
         };
@@ -68,7 +68,7 @@ export function createCodexAdapter(options: {workdir: string; env?: NodeJS.Proce
             config: {forced_login_method: 'chatgpt', mcp_servers: Object.fromEntries(servers.map(name => [name, {enabled: false}]))}};
           let thread: any;
           if (input.sessionId) {
-            try { thread = await call('thread/resume', {...isolation, threadId: input.sessionId}); }
+            try { thread = await call('thread/resume', {...isolation, threadId: input.sessionId, excludeTurns: true}); }
             // Probe-recorded shape for a thread that no longer exists (codex-cli 0.174.0).
             catch (error: any) { throw /^no rollout found for thread id/.test(error?.message || '') ? new SessionLost() : new BackendError('RESUME_FAILED'); }
           } else {

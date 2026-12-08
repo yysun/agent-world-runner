@@ -33,11 +33,11 @@ export async function run(options: RunOptions): Promise<number> {
       case 'agent_instruction': return dispatch([result]);
       case 'agent_instruction_batch': return dispatch(result.turns || []);
       case 'host_action': {
+        if (stopping) { output.notice(`@${result.requestedBy} asked for host action "${result.kind}"; left pending (the run is stopping)`); return; }
         output.notice(`@${result.requestedBy} asked for host action "${result.kind}"; denied (agents run text-only)`);
-        if (stopping) return;
         return handle(await router.completeAction(result.actionId, denial, result.responseContract));
       }
-      case 'done': outcome ??= 'done'; output.final(typeof result.final === 'string' ? result.final : JSON.stringify(result.final ?? '')); return;
+      case 'done': if (outcome !== 'stuck') outcome = 'done'; output.final(typeof result.final === 'string' ? result.final : JSON.stringify(result.final ?? '')); return;
       case 'blocked': outcome = 'blocked'; output.notice(`blocked (${result.code}): ${result.reason}`); return;
       case 'idle': {
         const unknown = (result.awaitingTurns || []).filter((id: string) => !inProcess.has(id) && !state.hasInflight(id));
@@ -65,7 +65,10 @@ export async function run(options: RunOptions): Promise<number> {
       else {
         if (stopping) return;
         const id = agentId(config, instruction.agent);
-        answer = await serialPerAgent(id, () => executeTurn(id, entry));
+        // A turn queued behind the same agent must not start once the run is stopping.
+        const result = await serialPerAgent(id, () => stopping ? undefined : executeTurn(id, entry));
+        if (!result) return;
+        answer = result;
       }
       const next = await router.completeTurn(turnId, answer.text, instruction.responseContract);
       state.removeInflight(turnId);
@@ -74,7 +77,7 @@ export async function run(options: RunOptions): Promise<number> {
     finally { inProcess.delete(turnId); }
   }
 
-  async function executeTurn(id: string, entry: Inflight): Promise<Answer> {
+  async function executeTurn(id: string, entry: Inflight): Promise<Answer | undefined> {
     const {instruction} = entry, agent = config.agents[id], model = agent.model || '';
     const promptHash = hash(String(instruction.systemPrompt ?? ''));
     let record: SessionRecord | undefined = sessions.agents[id];

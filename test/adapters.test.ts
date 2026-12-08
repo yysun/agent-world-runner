@@ -24,7 +24,7 @@ function claudeFake(mode: 'ok' | 'api' | 'tools' | 'lost' | 'crash') {
   const dir = folder(), marker = path.join(dir, 'generated');
   const bin = fakeBin(dir, 'claude', `
 const args = process.argv.slice(2), out = m => console.log(JSON.stringify(m)), mode = ${JSON.stringify(mode)};
-if (args.includes('auth')) { out({loggedIn: true, authMethod: mode === 'api' ? 'console' : 'claude.ai', apiProvider: 'firstParty'}); process.exit(0); }
+if (args.includes('auth')) { console.log(JSON.stringify({loggedIn: true, authMethod: mode === 'api' ? 'console' : 'claude.ai', apiProvider: 'firstParty'}, null, 2)); process.exit(0); } // indented, like Claude Code 2.1.332
 require('fs').writeFileSync(${JSON.stringify(marker)}, args.join(' ') + ' KEY=' + (process.env.ANTHROPIC_API_KEY ? 'leaked' : 'none'));
 const sid = args[args.indexOf(args.includes('--resume') ? '--resume' : '--session-id') + 1];
 if (mode === 'lost') { out({type: 'result', subtype: 'error_during_execution', is_error: true, errors: ['No conversation found with session ID: ' + sid]}); process.exit(1); }
@@ -70,7 +70,7 @@ require('readline').createInterface({input: process.stdin}).on('line', line => {
   const m = JSON.parse(line); if (m.id === undefined) return;
   const ok = result => out({id: m.id, result});
   if (m.method === 'initialize') ok({});
-  else if (m.method === 'account/read') ok({account: {type: mode === 'apikey' ? 'apiKey' : 'chatgpt'}});
+  else if (m.method === 'account/read') ok({account: {type: mode === 'apikey' || process.env.OPENAI_API_KEY ? 'apiKey' : 'chatgpt'}});
   else if (m.method === 'config/read') ok({config: {features}});
   else if (m.method === 'thread/start') ok({thread: {id: 'thread-new'}, model: 'gpt-test', modelProvider: 'openai'});
   else if (m.method === 'thread/resume') mode === 'lost' ? out({id: m.id, error: {code: -32600, message: 'no rollout found for thread id ' + m.params.threadId}}) : ok({thread: {id: m.params.threadId}, model: 'gpt-test', modelProvider: 'openai'});
@@ -82,7 +82,7 @@ require('readline').createInterface({input: process.stdin}).on('line', line => {
     out({method: 'turn/completed', params: {threadId, turn: {id: 't1', status: 'completed'}}});
   }
 });`);
-  return createCodexAdapter({workdir: dir, env: {...process.env, CODEX_BIN: bin}});
+  return createCodexAdapter({workdir: dir, env: {...process.env, CODEX_BIN: bin, OPENAI_API_KEY: 'must-not-leak'}});
 }
 
 test('codex: a ChatGPT login starts and resumes threads', async () => {

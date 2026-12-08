@@ -19,7 +19,7 @@ export function createRouterClient(world: string, router: string) {
     const env = {...process.env};
     delete env.AGENT_WORLD_CONFIG; delete env.AGENT_WORLD_STATE;
     return new Promise((resolve, reject) => {
-      execFile(process.execPath, [router, 'file', '--request', requestPath, '--result', resultPath], {cwd: world, env, maxBuffer: 16 * 1024 * 1024}, (error, _stdout, stderr) => {
+      execFile(process.execPath, [router, 'file', '--request', requestPath, '--result', resultPath], {cwd: world, env, maxBuffer: 16 * 1024 * 1024, detached: true}, (error, _stdout, stderr) => {
         if (error) {
           let reason = String(stderr || error.message).trim().split('\n')[0].slice(0, 300);
           try { reason = JSON.parse(String(stderr)).error || reason; } catch { /* plain text */ }

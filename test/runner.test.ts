@@ -170,6 +170,22 @@ test('a changed system prompt starts a new session with a notice', async () => {
   assert.notEqual(sessionsOf(dir).pro.sessionId, old);
 });
 
+test('a changed model starts a new session; another backend failure keeps the session', async () => {
+  const dir = makeWorld('debate'), fake = fakeBackend({...debate, con: [...debate.con, new BackendError('RATE_LIMITED'), ...debate.con]});
+  await runWorld(dir, 'Question one', fake.adapter);
+  const first = sessionsOf(dir);
+  assert.equal((await runWorld(dir, 'Question two', fake.adapter)).code, 1);
+  assert.equal(sessionsOf(dir).con.sessionId, first.con.sessionId);
+  const config = path.join(dir, 'llm-router.json'), json = JSON.parse(readFileSync(config, 'utf8'));
+  json.agents.pro.model = 'opus';
+  writeFileSync(config, JSON.stringify(json));
+  const next = await runWorld(dir, 'Question three', fake.adapter);
+  assert.equal(next.code, 0, next.text);
+  assert.match(next.text, /@pro backend or model changed/);
+  assert.notEqual(sessionsOf(dir).pro.sessionId, first.pro.sessionId);
+  assert.equal(sessionsOf(dir).con.sessionId, first.con.sessionId);
+});
+
 test('the run lock refuses a second run and replaces a dead holder', () => {
   const state = openState(makeWorld('debate'));
   const release = state.acquireLock();

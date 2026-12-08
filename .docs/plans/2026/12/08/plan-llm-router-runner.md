@@ -88,15 +88,15 @@ through its file interface and executes each agent turn on a session-backed back
     turn has the same id, agent, `runId` and `sourceMessageId` = saved `routedFrom.id`; others
     (already completed, removed by a reset, or ids reused after an outside reset) are deleted with a
     notice. The `state` result file is deleted after reading.
+  - The run then finishes the remaining saved turns (in parallel; the per-agent lock keeps each
+    agent's turns in saved order) and drives every result they return through the normal loop until
+    that run settles, then sends the new message. If the old run still has pending work at that
+    point, the router adds the new message to that run (router behaviour; documented).
   - When the backend answers, the answer and the session update (new `sessionId`, seen keys) are
     written into the inflight file and applied to `sessions.json` immediately, so a later router
     failure never loses a new session id.
   - A recovery failure exits 1 before the new message is sent; the user sends it again (documented).
-  - `llm-router --reset` takes the run lock. It then finishes the remaining saved turns (oldest first) and drives every
-    result they return through the normal loop until that run settles, then sends the new message. If
-    the old run still has pending work at that point, the router adds the new message to that run
-    (router behaviour; documented).
-  - `llm-router --reset` runs the router's `reset` command and clears `inflight/`; it keeps
+  - `llm-router --reset` takes the run lock, runs the router's `reset` command and clears `inflight/`; it keeps
     `sessions.json` (agent memory). This is the only documented escape; the runner never tells users
     to run a raw router reset.
   - An `idle` with `awaitingTurns` that are not in flight in this process and not saved prints a
@@ -204,3 +204,15 @@ Probe results (2026-12-08, Claude Code 2.1.332, codex-cli 0.174.0): both passed.
 
 - Unit/integration: `npm test` (node:test; no network, no subscriptions); size gate with `wc -l`.
 - E2E (live, spends quota within the budget above): `.docs/tests/test-llm-router-runner.md`.
+
+## Milestones
+
+- `123392e` docs: REQ, AP, E2E spec (AR passed round 3).
+- `a9067a7` runner, adapters, example world, tests, living doc. Verification: `npm test` 28/28 pass;
+  size 634 lines; per-agent lock test mutation-checked (fails with the lock removed).
+- CR round 1 fixes (uncommitted until CR passes): Claude `auth status` parsed as whole multi-line
+  JSON (blocking); queued same-agent turns skip once stopping; lock created by hard link; router run
+  detached from the terminal's SIGINT; host-action notice while stopping; `done` after a recovered
+  `blocked` exits 0; Codex kills at once on failure and resumes with `excludeTurns`; Claude
+  `--no-chrome`; tests for indented auth output, `OPENAI_API_KEY` isolation, model change and
+  session kept on other failures.

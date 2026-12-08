@@ -1,7 +1,7 @@
 // Runner-owned local state under <world>/.llm-router/: run lock, agent sessions and in-flight turns.
 // Facts only (session ids, seen message keys, saved instructions and answers); writes are atomic.
 import {createHash} from 'node:crypto';
-import {mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync} from 'node:fs';
+import {linkSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync} from 'node:fs';
 import path from 'node:path';
 
 export type SessionRecord = {provider: string; model: string; promptHash: string; sessionId: string; seen: string[]};
@@ -35,17 +35,22 @@ export function openState(world: string) {
   return {
     workdir, ollamaDir,
     acquireLock(): () => void {
-      for (let attempt = 0; attempt < 2; attempt++) {
-        try {
-          writeFileSync(lockFile, String(process.pid), {flag: 'wx'});
-          return () => rmSync(lockFile, {force: true});
-        } catch (error) {
-          if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
-          const holder = Number(readFileSync(lockFile, 'utf8'));
-          if (holder && alive(holder)) throw new LockError(`another llm-router run (pid ${holder}) is using this world`);
-          rmSync(lockFile, {force: true});
+      // Hard-link a file that already holds the pid, so the lock never exists empty.
+      const temp = `${lockFile}.${process.pid}.tmp`;
+      writeFileSync(temp, String(process.pid));
+      try {
+        for (let attempt = 0; attempt < 2; attempt++) {
+          try {
+            linkSync(temp, lockFile);
+            return () => rmSync(lockFile, {force: true});
+          } catch (error) {
+            if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
+            const holder = Number(readFileSync(lockFile, 'utf8'));
+            if (holder && alive(holder)) throw new LockError(`another llm-router run (pid ${holder}) is using this world`);
+            rmSync(lockFile, {force: true});
+          }
         }
-      }
+      } finally { rmSync(temp, {force: true}); }
       throw new LockError('could not take the run lock');
     },
     loadSessions(): Sessions {
