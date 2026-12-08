@@ -21,7 +21,7 @@ export function turnText(instruction: any, options: {fresh: boolean; seen: Set<s
     `Allowed next workflow nodes:\n${next}`,
     `Routed-from message: ${routedFrom ? `${routedFrom.id} from ${routedFrom.sender}` : '(none)'}`,
     `${options.fresh ? 'Conversation so far' : 'New messages since your last turn'}:\n${selected.map(render).join('\n\n')}`,
-    `Now produce ONLY @${agent}'s next message. If you hand off, mention the target agent at the start of its own paragraph and stop after that handoff.`,
+    `Now produce ONLY @${agent}'s next message. If you hand off, mention each target agent at the start of its own line and stop after the handoff.`,
   ].join('\n\n');
   const keys = [...context, ...(routedFrom ? [routedFrom] : [])].map(seenKey);
   return {text, keys};

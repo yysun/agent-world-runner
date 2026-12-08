@@ -12,7 +12,7 @@
   },
   "scripts": {
     "test": "node --test test/*.test.ts",
-    "size": "wc -l src/*.ts src/adapters/*.ts"
+    "size": "echo core: && wc -l src/*.ts src/adapters/*.ts && echo templates: && wc -l src/templates/*.ts"
   },
   "license": "MIT"
 }

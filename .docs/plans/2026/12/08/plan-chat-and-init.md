@@ -137,12 +137,18 @@ patterns, proved by the skill's own eval script.
     pattern's happy path, to `done`. This covers the batch cases the eval cannot. The scripts live
     in `test/`, not in templates.
 - **Hand-off visibility (`src/runner.ts`, user decision after AR):**
-  - The runner records the agent of the last completed turn. When `run` ends with no outcome (no
-    `done`, `blocked` or stuck), no fatal error, and at least one turn completed, it emits
-    `output.notice('run ended without a final answer: the last reply, from @<agent>, started no further turn')`.
+  - The decision is made only for the new message's phase (AR round 3): after `recover()` returns, a
+    fresh tracker (phase outcome, last completed agent) is started, and `handle()` writes to it. At
+    the end of `run`, once, never on an intermediate `idle` from an early parallel lane: if that
+    phase has no `done`, `blocked` or stuck outcome, no fatal error, and at least one completed
+    turn, it emits
+    `output.notice('run ended without a final answer: the last reply, from @<agent>, started no further turn (or a join is waiting for a lane that never ran)')`.
+    The run-wide `outcome` and the exit code are unchanged.
     The exit code stays 0. The CLI and chat print it on stderr; `serve` includes it in the reply
     text through its existing notice path.
-  - `Output` gains an optional `working(agent, label)`, called when a turn starts (label =
+  - `Output` gains an optional `working(agent, label)`, called once per turn at the top of
+    `executeTurn` (inside the per-agent queue, after its stopping check; not in `runTurn`, and not in
+    `attempt`, which retries a lost session) (label =
     provider plus the configured model, if any). The CLI and chat print `… @con (codex) is working`
     on stderr; `serve` leaves it out. Recovered saved answers do not call it, because no backend
     call is made.
@@ -184,15 +190,20 @@ patterns, proved by the skill's own eval script.
 
 ### 1a. Probe: ten worlds against the skill
 
-- [ ] `src/templates/patterns.ts` (data for the ten patterns: agents, roles, scopes, nodes, edges,
+- [x] `src/templates/patterns.ts` (data for the ten patterns: agents, roles, scopes, nodes, edges,
       requires, turnLimit, parallel, stops, eval cases) and `src/init.ts` (renders world.json,
       prompts, world.eval.md and llm-router.json). For each pattern, run the eval script, the schema
       check and one plain message with fake backends. Record the result here before continuing.
       Decision rule: see Risks.
 
+Probe result (SS, 2026-12-08): all ten generated worlds pass the skill's `world.schema.json` (ajv)
+and `agent-world-eval.js` with every routing case passing, on the first generation. Each runs a
+plain message to `done` with scripted fake backends, and the four parallel patterns run their
+lanes as one batch with the join last. No pattern needed changes beyond the AR-adjusted table.
+
 ### 1b. Init tests
 
-- [ ] `test/init.test.ts`:
+- [x] `test/init.test.ts`:
       - all ten pass `agent-world-eval.js` and the schema;
       - each runs one plain message to `done` with fake backends;
       - parallel patterns dispatch their lanes as one batch (fan-in: the two-line
@@ -202,7 +213,7 @@ patterns, proved by the skill's own eval script.
         pattern lists the ids and exits 1; an empty kebab name becomes `world`;
       - router discovery writes the `AGENT_WORLD_ROUTER` path when set;
       - `serve` lists a generated world under its kebab-case id.
-- [ ] `src/prompt.ts` closing-line wording; `package.json` `size` script reports core and
+- [x] `src/prompt.ts` closing-line wording; `package.json` `size` script reports core and
       templates separately.
 
 ### 2. Chat and command words
@@ -241,9 +252,13 @@ patterns, proved by the skill's own eval script.
 - [ ] `src/runner.ts` stall notice and `working` calls; `terminalOutput()` prints `working`.
 - [ ] Tests:
       - a lane that mentions no one ends with the notice and exit 0 (runner);
-      - `done`, `blocked` and error runs do not get the notice;
+      - `done`, `blocked`, error, interrupted (abort) and stuck runs do not get the notice;
+      - in a parallel world, an early lane's dropped `@collector` followed by the last lane
+        completing the join reaches `done` with no notice;
+      - a saved answer recovers to `done`, then the new message's lane mentions no one, and the
+        notice appears;
       - `serve`'s reply text contains the notice;
-      - the CLI's stderr shows one `is working` line per turn;
+      - the CLI's stderr shows one `is working` line per turn, including a lost-session retry;
       - a recovered saved answer prints no `is working` line.
 
 ### 3. Docs
