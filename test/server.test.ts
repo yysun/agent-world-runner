@@ -147,6 +147,18 @@ test('a world locked by another process is refused with 409; a failure to open i
     assert.equal(locked.status, 409);
     assert.equal(JSON.parse(locked.text).error.code, 'world_locked');
     assert.match(JSON.parse(locked.text).error.message, new RegExp(`pid ${holder.pid}`));
+    // The pre-queue probe ignores the server's own pid, so this request is queued and then refused by the
+    // real lock: the path a command-line run takes when it grabs the world while a request waits.
+    for (const stream of [false, true]) {
+      writeFileSync(lockFile(dir), String(process.pid));
+      const raced = await chat(server.port, {model: 'debate', stream, messages: [user('Raced')]});
+      assert.equal(raced.status, 200);
+      const text = stream ? events(raced.text).slice(0, -1).map(line => JSON.parse(line).choices[0].delta.content || '').join('') : contentOf(raced);
+      assert.match(text, /> error: another llm-router run \(pid \d+\) is using this world/);
+      if (stream) assert.equal(events(raced.text).at(-1), '[DONE]');
+      assert.equal(readFileSync(lockFile(dir), 'utf8'), String(process.pid)); // the other run's lock is left alone
+    }
+    assert.equal(fake.calls.length, 0);
     writeFileSync(lockFile(dir), '999999'); // a dead holder does not block
 
     const first = chat(server.port, {model: 'debate', messages: [user('First')]});

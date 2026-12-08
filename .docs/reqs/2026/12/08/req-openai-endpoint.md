@@ -13,32 +13,32 @@ agent message produced by the run.
 
 ## Acceptance criteria
 
-- [ ] `llm-router serve --world <dir> [--world <dir> …] [--port <n>]` starts an HTTP server bound to
+- [x] `llm-router serve --world <dir> [--world <dir> …] [--port <n>]` starts an HTTP server bound to
       `127.0.0.1` only; there is no option to bind another address.
-- [ ] `GET /v1/models` lists one model per world, with the world's `world.id` as the model id; two
+- [x] `GET /v1/models` lists one model per world, with the world's `world.id` as the model id; two
       worlds with the same id are refused at startup.
-- [ ] `POST /v1/chat/completions` with `stream: true` returns Server-Sent Events in the OpenAI
+- [x] `POST /v1/chat/completions` with `stream: true` returns Server-Sent Events in the OpenAI
       `chat.completion.chunk` format: each agent message streams as it completes, labelled with the
       agent and backend, followed by `data: [DONE]`.
-- [ ] The same request with `stream` false or absent returns one `chat.completion` whose content
+- [x] The same request with `stream` false or absent returns one `chat.completion` whose content
       holds every agent message of the run.
-- [ ] Only the last user message of the request is sent to the world; earlier messages are ignored,
+- [x] Only the last user message of the request is sent to the world; earlier messages are ignored,
       because agents keep their own memory. Text parts of array-style content are joined.
-- [ ] A run behaves as the command line: same router, sessions, recovery of saved turns, host-action
+- [x] A run behaves as the command line: same router, sessions, recovery of saved turns, host-action
       denial, run lock. Notices, `blocked` results and errors appear in the reply text; the stream
       still ends with `[DONE]`.
-- [ ] Requests to the same world run one at a time, in arrival order; a world already locked by a
+- [x] Requests to the same world run one at a time, in arrival order; a world already locked by a
       command-line run when the request arrives answers HTTP 409; a command-line run that takes the
       world while the request is queued is reported in the reply text.
-- [ ] A client that disconnects stops the run as an interrupt does: no new turns start and unfinished
+- [x] A client that disconnects stops the run as an interrupt does: no new turns start and unfinished
       turns are finished on the next request.
-- [ ] Requests from web pages are refused: the `Host` header must name `127.0.0.1`, `localhost`,
+- [x] Requests from web pages are refused: the `Host` header must name `127.0.0.1`, `localhost`,
       `[::1]` or `host.docker.internal` (a UI running in Docker) with the server's port, and the body
       must be sent as `application/json`.
-- [ ] If `LLM_ROUTER_API_KEY` is set, requests without `Authorization: Bearer <key>` get HTTP 401.
-- [ ] Errors before a run starts (unknown model, malformed body, no user message) return the OpenAI
+- [x] If `LLM_ROUTER_API_KEY` is set, requests without `Authorization: Bearer <key>` get HTTP 401.
+- [x] Errors before a run starts (unknown model, malformed body, no user message) return the OpenAI
       error shape `{error: {message, type}}` with a 4xx status.
-- [ ] Live acceptance: against the debate world, `GET /v1/models` and a streaming chat completion
+- [x] Live acceptance: against the debate world, `GET /v1/models` and a streaming chat completion
       return all three agents' messages and `[DONE]`; a non-streaming follow-up reuses the sessions.
 
 ## Constraints

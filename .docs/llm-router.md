@@ -43,7 +43,8 @@ LLM_ROUTER_API_KEY=some-secret node /path/to/llm-router/src/cli.ts serve --world
 - Only the last message, which must come from the user, is sent to the world (text parts of an array
   content are joined). Agents keep their own memory, so the UI's history, system prompt and
   parameters are ignored.
-- Requests to one world run one at a time; a world held by a command-line run is refused with 409.
+- Requests to one world run one at a time; a world held by a command-line run is refused with 409
+  (if a command-line run takes it while a request waits, the reply says so in its text).
   Closing the request (the UI's stop button) aborts the run; its unfinished turn is finished at the
   start of the next reply.
 - `LLM_ROUTER_API_KEY` set → every request needs `Authorization: Bearer <key>`. Without it any local

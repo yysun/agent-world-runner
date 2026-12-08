@@ -113,9 +113,9 @@ existing runner for every request.
       - two concurrent requests to one world run one after the other;
       - a CLI-held lock gives 409; a lock taken by a CLI while a request is queued appears as reply
         text (both modes use reply text for this race); the lock file is gone after requests settle;
-        (SS: the test breaks `llm-router.json` while the request is queued instead of taking the
-        lock, because the in-process lock is released and retaken with no gap a test can enter; both
-        are `openWorld` throwing, the branch that turns the failure into reply text);
+        (the test writes the server's own pid into the lock: the pre-queue probe ignores it, the real
+        lock refuses it, the same `LockError` path; it also breaks `llm-router.json` while a request is
+        queued behind a run);
       - a client disconnect mid-run aborts it (signal-honouring fake), another world's concurrent run
         completes unaffected, and the next request finishes the saved turn;
       - a request cancelled while queued never reaches the router;
