@@ -5,7 +5,7 @@ REQ: `.docs/reqs/2026/12/08/req-openai-endpoint.md`
 Story Git base: `fc3fe51` (end of story llm-router-runner).
 
 Milestones: `7efa7d7` server, shared run path, tests and docs — `npm test` 42/42, `npm run size` 824 lines.
-`<cr-fixes>` CR round 1 fixes (other world in flight across a disconnect, shutdown during a run,
+`f196327` CR round 1 fixes (other world in flight across a disconnect, shutdown during a run,
 `serve` parsing, second signal, `--port` check, socket closed before queueing) — `npm test` 44/44, 831 lines.
 
 ## Outcome
@@ -68,7 +68,7 @@ existing runner for every request.
     a listen error (e.g. EADDRINUSE) exits 1.
   - No router timeout: killing the router mid-write could truncate its non-atomic state file, and a
     hung router is hypothetical (pre-existing in the CLI). Shutdown waits for in-flight router calls;
-    a second SIGINT/SIGTERM exits at once (handlers registered with `once`).
+    a second SIGINT/SIGTERM exits at once (a shared `stopping` flag).
 - **CLI:** `llm-router serve --world <dir> [--world <dir> …] [--port <n>]`; existing commands and exit
   codes unchanged.
 - **Docs:** living doc section with Open WebUI / LibreChat setup: base URL
@@ -136,3 +136,10 @@ existing runner for every request.
 
 - `npm test`; `npm run size`.
 - Live E2E: `.docs/tests/test-openai-endpoint.md` (≤ 6 agent turns).
+- TT (`f196327`): `npm test` 44/44, `npm run size` 831 lines (server 134).
+- ET 2026-12-08 on `f196327` (scratch copy, 6 agent turns): scenario 1 passed (models list `debate`;
+  stream of `chat.completion.chunk` with one id, role chunk, `@pro` claude/claude-sonnet-5-5,
+  `@con` codex/gpt-6.2-sol, `@judge` ollama/gemma4:e4b in order, stop chunk, `[DONE]`; 27 s);
+  scenario 2 passed (one `chat.completion` with all three agents on the 3-person-startup question;
+  all session ids unchanged; no lock or saved turns left); SIGTERM shut the server down with exit 0.
+  Scenario 3 (Open WebUI) not run: it needs the user's approval to download Open WebUI.
