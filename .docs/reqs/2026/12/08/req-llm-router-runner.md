@@ -22,44 +22,44 @@ turn the router returns on the backend configured for that agent, and prints eac
 
 ## Acceptance criteria
 
-- [ ] Running the command with a message in a folder holding a world and an llm-router config sends
+- [x] Running the command with a message in a folder holding a world and an llm-router config sends
       the message to agent-world-skill's router through its file interface
       (`node <router> file --request … --result …`) and follows the returned result types until
       `done`, `blocked` or `idle` with nothing awaited.
-- [ ] Each agent's backend and model come from an llm-router config file; the world file and the
+- [x] Each agent's backend and model come from an llm-router config file; the world file and the
       router are used unchanged. Every agent in the world must be configured, checked before any
       router or backend call.
-- [ ] Claude agents run through the Claude Code CLI only with a claude.ai subscription login; any
+- [x] Claude agents run through the Claude Code CLI only with a claude.ai subscription login; any
       other login stops the turn with a clear error and no API-billed call.
-- [ ] Codex agents run through `codex app-server` only with a ChatGPT login; any other login stops
+- [x] Codex agents run through `codex app-server` only with a ChatGPT login; any other login stops
       the turn with a clear error.
-- [ ] Ollama agents run through Ollama's OpenAI-compatible chat endpoint.
-- [ ] Agents run text-only: no shell, file, web, image, MCP or other tools on any backend.
-- [ ] The first turn of an agent starts a backend session carrying the agent's system prompt; later
+- [x] Ollama agents run through Ollama's OpenAI-compatible chat endpoint.
+- [x] Agents run text-only: no shell, file, web, image, MCP or other tools on any backend.
+- [x] The first turn of an agent starts a backend session carrying the agent's system prompt; later
       turns of the same agent, including in later runs and later command invocations, continue the
       same session by its stored id. A changed provider, model or system prompt starts a new session.
-- [ ] A continued session receives only the scoped-context messages it has not already received,
+- [x] A continued session receives only the scoped-context messages it has not already received,
       always including the message that routed the turn, plus the workflow step and allowed next
       agents; the agent's own earlier messages are not resent.
-- [ ] When a stored session no longer exists in its backend, the runner starts a new session for
+- [x] When a stored session no longer exists in its backend, the runner starts a new session for
       that agent, sends the full scoped context including the agent's own earlier messages, and
       prints a notice that the agent's earlier memory was lost. Other backend failures do not discard
       the session.
-- [ ] Turns of a batch (`agent_instruction_batch`) for different agents run in parallel; turns of the
+- [x] Turns of a batch (`agent_instruction_batch`) for different agents run in parallel; turns of the
       same agent never run concurrently.
-- [ ] A `host_action` is answered to the router as `denied` (llm-router runs agents text-only), a
+- [x] A `host_action` is answered to the router as `denied` (llm-router runs agents text-only), a
       notice naming the requesting agent and action prints, and the run continues as the router
       directs; no host work is performed.
-- [ ] `blocked` prints the router's code and reason and exits non-zero; `done` prints the final
+- [x] `blocked` prints the router's code and reason and exits non-zero; `done` prints the final
       content and exits zero.
-- [ ] A router or backend failure prints a clear error and exits non-zero without writing a
+- [x] A router or backend failure prints a clear error and exits non-zero without writing a
       completion for the failed turn. Turns that were dispatched but not completed (failure,
       interruption) are finished at the start of the next command run, before its new message, so the
       world never stays stuck; saved turns the router no longer has are dropped with a notice. A
       `--reset` option clears the router's run state and the runner's saved turns while keeping
       agent sessions.
-- [ ] A second command run on the same world while one is active is refused with a clear message.
-- [ ] Live acceptance: the debate world (pro, con, judge) runs end to end to `done` with agents spread
+- [x] A second command run on the same world while one is active is refused with a clear message.
+- [x] Live acceptance: the debate world (pro, con, judge) runs end to end to `done` with agents spread
       over Claude, Codex and Ollama, and a follow-up message reuses the same session ids.
 
 ## Constraints
