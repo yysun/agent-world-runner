@@ -83,6 +83,7 @@ export async function startServer(options: ServeOptions) {
 
     const controller = new AbortController(), id = `chatcmpl-${randomUUID()}`, now = Math.floor(Date.now() / 1000);
     res.on('close', () => { if (!res.writableEnded) controller.abort(); });
+    if (req.socket.destroyed) controller.abort(); // closed while the body was read
     const write = (data: string) => { if (!res.writableEnded && !res.destroyed) res.write(data); };
     const chunk = (delta: object, finish: string | null = null) =>
       write(`data: ${JSON.stringify({id, object: 'chat.completion.chunk', created: now, model, choices: [{index: 0, delta, finish_reason: finish}]})}\n\n`);

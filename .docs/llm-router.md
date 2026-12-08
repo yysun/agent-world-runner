@@ -50,7 +50,10 @@ LLM_ROUTER_API_KEY=some-secret node /path/to/llm-router/src/cli.ts serve --world
   process can use your subscriptions (a warning says so). Requests whose `Host` is not `127.0.0.1`,
   `localhost`, `[::1]` or `host.docker.internal` with the server's port, or whose body is not
   `application/json`, are refused, so web pages cannot reach the endpoint.
-- Ctrl-C stops runs and backends; unfinished turns resume on the next request.
+- Ctrl-C (or SIGTERM) stops runs and backends; unfinished turns resume on the next request. A second
+  signal exits at once.
+- `serve` is a subcommand only when nothing or an option follows it; `llm-router serve me a plan`
+  is a message.
 
 Connecting a UI (try a scratch copy of a world first, since every request enters agent memory):
 

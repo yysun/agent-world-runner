@@ -17,7 +17,7 @@ async function serve(argv: string[]): Promise<number> {
   let port = 8787;
   for (let i = 0; i < argv.length; i++) {
     if (argv[i] === '--world') worlds.push(path.resolve(argv[++i] || '.'));
-    else if (argv[i] === '--port') port = Number(argv[++i]);
+    else if (argv[i] === '--port') port = /^\d+$/.test(argv[++i] || '') ? Number(argv[i]) : NaN;
     else { console.error(usage); return 1; }
   }
   if (!worlds.length || !Number.isInteger(port) || port < 0 || port > 65535) { console.error(usage); return 1; }
@@ -25,15 +25,21 @@ async function serve(argv: string[]): Promise<number> {
   const server = await startServer({worlds, port, apiKey});
   console.error(`llm-router serving ${server.models.join(', ')} at http://127.0.0.1:${server.port}/v1`);
   if (!apiKey) console.error('warning: LLM_ROUTER_API_KEY is not set; any local process (including Docker containers) can use your subscriptions');
-  // The first SIGINT/SIGTERM shuts down cleanly; handlers are `once`, so a second one exits at once.
+  // The first SIGINT/SIGTERM shuts down cleanly; a second one exits at once.
   return new Promise(resolve => {
-    const stop = () => { console.error('notice: shutting down; unfinished turns resume on the next request'); server.close().then(() => resolve(0)); };
-    process.once('SIGINT', stop); process.once('SIGTERM', stop);
+    let stopping = false;
+    const stop = () => {
+      if (stopping) process.exit(130);
+      stopping = true;
+      console.error('notice: shutting down; unfinished turns resume on the next request');
+      server.close().then(() => resolve(0));
+    };
+    process.on('SIGINT', stop); process.on('SIGTERM', stop);
   });
 }
 
 async function main(argv: string[]): Promise<number> {
-  if (argv[0] === 'serve') return serve(argv.slice(1));
+  if (argv[0] === 'serve' && (argv.length === 1 || argv[1].startsWith('--'))) return serve(argv.slice(1));
   let world = process.cwd(), reset = false;
   const words: string[] = [];
   for (let i = 0; i < argv.length; i++) {

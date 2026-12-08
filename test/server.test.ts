@@ -164,29 +164,33 @@ test('a world locked by another process is refused with 409; a failure to open i
   } finally { holder.kill(); await server.close(); }
 });
 
-test('a client disconnect aborts its run, another world runs meanwhile, and the next request finishes the saved turn', async () => {
+test('a client disconnect aborts only its run; another world\'s run in flight completes; the next request finishes the saved turn', async () => {
   const dir = makeWorld('debate'), other = renamed('other');
+  let open!: () => void;
+  const gate = new Promise<void>(resolve => { open = resolve; });
   const hanging = fakeBackend(debate, {hang: new Set(['con'])}), healthy = fakeBackend(debate);
+  const gated = fakeBackend({...debate, con: [async () => { await gate; return debate.con[0]; }]});
   let afterwards = false; // after the disconnect, this world's backend works again
-  const pick = (state: {workdir: string}) => state.workdir.startsWith(other) || afterwards ? healthy.adapter : hanging.adapter;
   const server = await startServer({worlds: [dir, other], port: 0, adapters: state => {
-    const adapter = pick(state);
+    const adapter = state.workdir.startsWith(other) ? gated.adapter : afterwards ? healthy.adapter : hanging.adapter;
     return {claude: adapter, codex: adapter, ollama: adapter};
   }});
   try {
-    let elsewhere: Promise<Reply> | undefined;
+    const elsewhere = chat(server.port, {model: 'other', messages: [user('Other world')]});
+    await until(() => gated.calls.some(call => call.agent === 'con'), 'the other world to reach @con');
     const dropped = request(server.port, {method: 'POST', path: '/v1/chat/completions', headers: {'content-type': 'application/json'},
       body: JSON.stringify({model: 'debate', stream: true, messages: [user('Drop me')]}),
       onResponse: (req, res) => res.once('data', async () => {
         await until(() => hanging.calls.some(call => call.agent === 'con'), 'con to start');
-        elsewhere = chat(server.port, {model: 'other', messages: [user('Other world')]});
-        assert.match(contentOf(await elsewhere), /Verdict text/); // finished while @con of "debate" still hangs
         req.destroy();
       })}).catch(() => 'closed');
     assert.equal(await dropped, 'closed');
-    assert.ok(elsewhere);
     await until(() => !existsSync(lockFile(dir)), 'the aborted run to release the world');
     assert.equal(readdirSync(path.join(dir, '.llm-router/inflight')).length, 1);
+    open(); // the other world's run was in flight across the disconnect
+    const otherText = contentOf(await elsewhere);
+    assert.match(otherText, /Verdict text/);
+    assert.doesNotMatch(otherText, /error/);
 
     afterwards = true;
     const next = await chat(server.port, {model: 'debate', messages: [user('Carry on')]});
@@ -194,6 +198,17 @@ test('a client disconnect aborts its run, another world runs meanwhile, and the 
     assert.match(contentOf(next), /Verdict text/);
     assert.deepEqual(readdirSync(path.join(dir, '.llm-router/inflight')), []);
   } finally { await server.close(); }
+});
+
+test('closing the server aborts runs in flight, ends their replies and releases the world', async () => {
+  const dir = makeWorld('debate'), hanging = fakeBackend(debate, {hang: new Set(['con'])});
+  const server = await startServer({worlds: [dir], port: 0, adapters: switchable(hanging.adapter).factory});
+  const pending = chat(server.port, {model: 'debate', stream: true, messages: [user('Go')]}).catch(() => undefined);
+  await until(() => hanging.calls.some(call => call.agent === 'con'), 'con to start');
+  await server.close();
+  await pending;
+  assert.equal(existsSync(lockFile(dir)), false);
+  assert.equal(readdirSync(path.join(dir, '.llm-router/inflight')).length, 1);
 });
 
 test('a request cancelled while queued never reaches the router', async () => {
@@ -296,6 +311,16 @@ test('the command line runs a world through the claude CLI', () => {
   const result = spawnSync(process.execPath, [cli, '--world', claudeWorld(), 'Monorepos?'], {encoding: 'utf8', env: {...process.env, CLAUDE_BIN: fakeClaudeBin(fakeReplies)}});
   assert.equal(result.status, 0, result.stderr);
   assert.match(result.stdout, /@pro \(.*\):\nPro case\.[\s\S]*@judge[\s\S]*== done ==\nVerdict text/);
+});
+
+test('"serve" followed by words is a message; a bad serve option prints usage', () => {
+  const env = {...process.env, CLAUDE_BIN: fakeClaudeBin(fakeReplies)};
+  const message = spawnSync(process.execPath, [cli, 'serve', 'me', 'a', 'plan'], {encoding: 'utf8', env, cwd: claudeWorld()});
+  assert.equal(message.status, 0, message.stderr);
+  assert.match(message.stdout, /== done ==/);
+  const bad = spawnSync(process.execPath, [cli, 'serve', '--world', claudeWorld(), '--port', ''], {encoding: 'utf8', env});
+  assert.equal(bad.status, 1);
+  assert.match(bad.stderr, /usage: /);
 });
 
 test('llm-router serve answers over HTTP and shuts down on SIGTERM', async () => {

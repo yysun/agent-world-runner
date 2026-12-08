@@ -4,6 +4,10 @@ REQ: `.docs/reqs/2026/12/08/req-openai-endpoint.md`
 
 Story Git base: `fc3fe51` (end of story llm-router-runner).
 
+Milestones: `7efa7d7` server, shared run path, tests and docs — `npm test` 42/42, `npm run size` 824 lines.
+`<cr-fixes>` CR round 1 fixes (other world in flight across a disconnect, shutdown during a run,
+`serve` parsing, second signal, `--port` check, socket closed before queueing) — `npm test` 44/44, 831 lines.
+
 ## Outcome
 
 `llm-router serve` serves worlds as OpenAI chat-completions models on 127.0.0.1, reusing the
