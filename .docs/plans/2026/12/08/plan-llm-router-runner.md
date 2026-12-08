@@ -216,3 +216,9 @@ Probe results (2026-12-08, Claude Code 2.1.332, codex-cli 0.174.0): both passed.
   `blocked` exits 0; Codex kills at once on failure and resumes with `excludeTurns`; Claude
   `--no-chrome`; tests for indented auth output, `OPENAI_API_KEY` isolation, model change and
   session kept on other failures.
+- `db10832` CR round 1 fixes (CR passed round 2). TT: `npm test` 29/29 pass; size 646 lines.
+- ET (live, 2026-12-08; Claude Sonnet 5.5 via subscription, Codex gpt-6.2-sol via ChatGPT, Ollama
+  gemma4:e4b): scenario 1 done, exit 0, 28.7 s, three sessions; scenario 2 done, exit 0, all three
+  session ids unchanged, pro's debug turn text held only the new human message; scenario 3 printed
+  `@judge lost its earlier memory`, judge got a new session id, done, exit 0. 9 agent turns of the
+  10-turn budget.
