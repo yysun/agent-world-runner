@@ -68,13 +68,15 @@ turn the router returns on the backend configured for that agent, and prints eac
   tests) about 600 lines or less.
 - The router is invoked only through its documented file interface; its internals are not imported
   or modified. Tested against agent-world-skill commit `07a5415`.
-- Subscription use is personal and local: the runner makes no network listener.
+- Subscription use is personal and local: the runner makes no network listener. (Superseded in part
+  by [req-openai-endpoint](req-openai-endpoint.md): `serve` listens on 127.0.0.1 only.)
 - Router messages and backend output may contain user content; error messages must not dump raw
   backend stderr.
 
 ## Non-goals
 
-- Token streaming, a UI, an HTTP or OpenAI-compatible endpoint.
+- Token streaming, a UI, an HTTP or OpenAI-compatible endpoint. (The endpoint is superseded by
+  [req-openai-endpoint](req-openai-endpoint.md).)
 - Executing `host_action` requests or giving agents tools.
 - Model fallback between backends or retry on rate limits.
 - Editing worlds (agent-world-skill's Studio does that) or reimplementing routing rules.

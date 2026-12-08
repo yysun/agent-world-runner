@@ -1,6 +1,7 @@
 # llm-router
 
-Runs an [agent-world-skill](../../agent-world-skill) world from the command line with each agent on
+Runs an [agent-world-skill](../../agent-world-skill) world from the command line, or serves it to a
+chat UI as an OpenAI-compatible endpoint, with each agent on
 a Claude subscription (Claude Code CLI), a ChatGPT subscription (Codex CLI) or a local Ollama model.
 agent-world-skill's router decides who speaks next (workflow graph, `@mention` rules, fan-in,
 stop token, blocks); llm-router only executes the turns it returns and keeps each agent's memory in
@@ -27,6 +28,41 @@ node /path/to/llm-router/src/cli.ts --reset
 - `LLM_ROUTER_TURN_TIMEOUT_MS` sets the per-turn timeout (default 10 minutes).
 - Node ≥ 22.18 runs the TypeScript sources directly. Run from a clone (or `npm link`); Node does not
   strip types for files installed under `node_modules`.
+
+## Serving an OpenAI-compatible endpoint
+
+```bash
+LLM_ROUTER_API_KEY=some-secret node /path/to/llm-router/src/cli.ts serve --world examples/debate --port 8787
+```
+
+- Listens on `127.0.0.1` only (default port 8787; `--world` can repeat). Each world is a model named
+  by its `world.json` id; two worlds with the same id refuse to start.
+- `GET /v1/models` and `POST /v1/chat/completions` (`stream: true` sends server-sent events ending in
+  `data: [DONE]`). Each agent message arrives as `**@agent** · provider/model` followed by its text;
+  notices, `blocked` and errors arrive as `> …` lines in the reply text with status 200.
+- Only the last message, which must come from the user, is sent to the world (text parts of an array
+  content are joined). Agents keep their own memory, so the UI's history, system prompt and
+  parameters are ignored.
+- Requests to one world run one at a time; a world held by a command-line run is refused with 409.
+  Closing the request (the UI's stop button) aborts the run; its unfinished turn is finished at the
+  start of the next reply.
+- `LLM_ROUTER_API_KEY` set → every request needs `Authorization: Bearer <key>`. Without it any local
+  process can use your subscriptions (a warning says so). Requests whose `Host` is not `127.0.0.1`,
+  `localhost`, `[::1]` or `host.docker.internal` with the server's port, or whose body is not
+  `application/json`, are refused, so web pages cannot reach the endpoint.
+- Ctrl-C stops runs and backends; unfinished turns resume on the next request.
+
+Connecting a UI (try a scratch copy of a world first, since every request enters agent memory):
+
+- Base URL `http://127.0.0.1:8787/v1`; from a container on Docker Desktop (macOS, Windows)
+  `http://host.docker.internal:8787/v1` (not Docker Engine on Linux). API key: the value of
+  `LLM_ROUTER_API_KEY`, or any text when unset.
+- Turn off side requests that would each run the workflow: title, tag and follow-up generation
+  (Open WebUI: Admin → Settings → Interface; LibreChat: `titleConvo: false` on the endpoint).
+- One conversation per world: the UI's separate chats all continue the same agent sessions, and
+  regenerate sends a new turn rather than replacing the last one.
+- A workflow can take minutes; raise the UI's client timeout if it gives up first (Open WebUI:
+  `AIOHTTP_CLIENT_TIMEOUT`). Streaming replies send a keep-alive comment every 15 seconds.
 
 ## Configuration
 
@@ -82,7 +118,8 @@ node /path/to/llm-router/src/cli.ts --reset
 
 State lives in `<world>/.llm-router/` (safe to delete; deleting `sessions.json` forgets agent memory):
 
-- `lock` — one run per world at a time; a second run is refused.
+- `lock` — one run per world at a time; a second command run is refused (the server queues its own
+  requests and refuses with 409 while a command run holds it).
 - `sessions.json` — per agent: provider, model, prompt hash, session id, seen message keys.
 - `inflight/` — every instruction the router returns, saved until the router accepts its
   completion, with the backend's answer once it exists.

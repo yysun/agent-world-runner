@@ -91,17 +91,17 @@ existing runner for every request.
 
 ### 1. Shared run path
 
-- [ ] `src/run-world.ts` (`openWorld`, adapters created per call), `src/cli.ts` uses it; the CLI's
+- [x] `src/run-world.ts` (`openWorld`, adapters created per call), `src/cli.ts` uses it; the CLI's
       SIGINT keeps `killAll`, the run itself relies on the signal. Runner: an already-aborted signal
       stops at once. `state.lockHolder()`. Existing tests pass
       unchanged; new CLI spawn test sends a message through `cli.ts` with fake `claude` binaries.
-- [ ] Abort tests: `startCli` kills a sleeping fake binary on abort; a pre-aborted run posts no
+- [x] Abort tests: `startCli` kills a sleeping fake binary on abort; a pre-aborted run posts no
       message.
 
 ### 2. Server
 
-- [ ] `src/server.ts` per decisions; `serve` subcommand in `src/cli.ts`.
-- [ ] `test/server.test.ts` with fake adapters and the real router:
+- [x] `src/server.ts` per decisions; `serve` subcommand in `src/cli.ts`.
+- [x] `test/server.test.ts` with fake adapters and the real router:
       - binds 127.0.0.1; `/v1/models` lists world ids; duplicate ids refuse to start;
       - streaming reply has role chunk, three labelled agent messages, stop chunk and `[DONE]`;
       - non-streaming reply holds all agent messages; follow-up reuses sessions;
@@ -109,6 +109,9 @@ existing runner for every request.
       - two concurrent requests to one world run one after the other;
       - a CLI-held lock gives 409; a lock taken by a CLI while a request is queued appears as reply
         text (both modes use reply text for this race); the lock file is gone after requests settle;
+        (SS: the test breaks `llm-router.json` while the request is queued instead of taking the
+        lock, because the in-process lock is released and retaken with no gap a test can enter; both
+        are `openWorld` throwing, the branch that turns the failure into reply text);
       - a client disconnect mid-run aborts it (signal-honouring fake), another world's concurrent run
         completes unaffected, and the next request finishes the saved turn;
       - a request cancelled while queued never reaches the router;
@@ -122,8 +125,8 @@ existing runner for every request.
 
 ### 3. Docs
 
-- [ ] `.docs/llm-router.md` serve section; README line; superseded note in the runner REQ.
-- [ ] E2E spec `.docs/tests/test-openai-endpoint.md` (created with this plan).
+- [x] `.docs/llm-router.md` serve section; README line; superseded note in the runner REQ.
+- [x] E2E spec `.docs/tests/test-openai-endpoint.md` (created with this plan).
 
 ## Validation
 

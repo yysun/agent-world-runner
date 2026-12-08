@@ -53,6 +53,11 @@ export function openState(world: string) {
       } finally { rmSync(temp, {force: true}); }
       throw new LockError('could not take the run lock');
     },
+    // A live run lock held by another process (a command-line run or another server), if any.
+    lockHolder(): number | undefined {
+      try { const pid = Number(readFileSync(lockFile, 'utf8')); return pid && pid !== process.pid && alive(pid) ? pid : undefined; }
+      catch { return undefined; }
+    },
     loadSessions(): Sessions {
       try { return JSON.parse(readFileSync(sessionsFile, 'utf8')); } catch { return {agents: {}}; }
     },

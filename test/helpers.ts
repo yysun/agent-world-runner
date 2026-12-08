@@ -1,10 +1,10 @@
 // Test helpers: temp copies of fixture worlds wired to the real agent-world-skill router, and
 // scripted fake backends that identify the agent from its system prompt ("You are @<id>").
-import {cpSync, mkdtempSync, readFileSync, writeFileSync} from 'node:fs';
+import {chmodSync, cpSync, mkdtempSync, readFileSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {SessionLost, type Adapter, type SendInput} from '../src/adapters/common.ts';
+import {BackendError, SessionLost, type Adapter, type SendInput} from '../src/adapters/common.ts';
 import {loadConfig} from '../src/config.ts';
 import {createRouterClient} from '../src/router-client.ts';
 import {run, type Output} from '../src/runner.ts';
@@ -30,7 +30,8 @@ export type Call = {agent: string; sessionId?: string; text: string};
 type Reply = string | Error | ((call: Call, n: number) => string | Error | Promise<string | Error>);
 
 // One fake serves all providers; replies[agent] is a list consumed per call (the last entry repeats).
-export function fakeBackend(replies: Record<string, Reply[]>, options: {lost?: Set<string>; delayMs?: number} = {}) {
+// `hang` names agents whose calls wait until their run is aborted, then fail as cancelled.
+export function fakeBackend(replies: Record<string, Reply[]>, options: {lost?: Set<string>; delayMs?: number; hang?: Set<string>} = {}) {
   const calls: Call[] = [];
   let active = 0, maxActive = 0, sessions = 0;
   const activeByAgent = new Map<string, number>();
@@ -45,6 +46,10 @@ export function fakeBackend(replies: Record<string, Reply[]>, options: {lost?: S
       activeByAgent.set(agent, (activeByAgent.get(agent) || 0) + 1);
       if (activeByAgent.get(agent)! > 1) sameAgentOverlap = true;
       try {
+        if (options.hang?.has(agent)) {
+          await new Promise<void>(resolve => { if (input.signal?.aborted) resolve(); else input.signal?.addEventListener('abort', () => resolve(), {once: true}); });
+          throw new BackendError('CANCELLED');
+        }
         if (options.delayMs) await new Promise(resolve => setTimeout(resolve, options.delayMs));
         const list = replies[agent] || ['ok <world>pass</world>'];
         const n = calls.filter(c => c.agent === agent).length - 1;
@@ -58,7 +63,7 @@ export function fakeBackend(replies: Record<string, Reply[]>, options: {lost?: S
   return {adapter, calls, stats: () => ({maxActive, sameAgentOverlap})};
 }
 
-export async function runWorld(dir: string, message: string | undefined, adapter: Adapter, wrapRouter?: (router: any) => any) {
+export async function runWorld(dir: string, message: string | undefined, adapter: Adapter, wrapRouter?: (router: any) => any, signal?: AbortSignal) {
   const config = loadConfig(dir), state = openState(dir);
   const lines: string[] = [], order: string[] = [];
   const output: Output = {
@@ -67,8 +72,31 @@ export async function runWorld(dir: string, message: string | undefined, adapter
   };
   const base = createRouterClient(dir, config.router);
   const router = wrapRouter ? wrapRouter(base) : base;
-  const code = await run({config, state, router, output, message, adapters: {claude: adapter, codex: adapter, ollama: adapter}});
+  const code = await run({config, state, router, output, message, signal, adapters: {claude: adapter, codex: adapter, ollama: adapter}});
   return {code, lines, order, text: lines.join('\n'), state};
 }
 
 export const sessionsOf = (dir: string) => JSON.parse(readFileSync(path.join(dir, '.llm-router/sessions.json'), 'utf8')).agents;
+
+// A fake `claude` executable for full-process tests: answers `auth status` as a subscription login and
+// replies per agent (read from the system prompt file). Agents listed in `hang` sleep instead, after
+// writing their pid to <dir>/hang.pid.
+export function fakeClaudeBin(replies: Record<string, string>, hang: string[] = []): string {
+  const dir = mkdtempSync(path.join(tmpdir(), 'llm-router-fakeclaude-')), file = path.join(dir, 'claude');
+  writeFileSync(file, `#!/usr/bin/env node
+const fs = require('fs'), args = process.argv.slice(2), out = m => console.log(JSON.stringify(m));
+if (args.includes('auth')) { console.log(JSON.stringify({loggedIn: true, authMethod: 'claude.ai', apiProvider: 'firstParty'}, null, 2)); process.exit(0); }
+const prompt = fs.readFileSync(args[args.indexOf('--system-prompt-file') + 1], 'utf8');
+const agent = (/You are @([\\w-]+)/.exec(prompt) || [])[1];
+const sid = args[args.indexOf(args.includes('--resume') ? '--resume' : '--session-id') + 1];
+const replies = ${JSON.stringify(replies)}, hang = ${JSON.stringify(hang)};
+process.stdin.resume(); process.stdin.on('end', () => {
+  if (hang.includes(agent)) { fs.writeFileSync(__dirname + '/hang.pid', String(process.pid)); setTimeout(() => {}, 60000); return; }
+  out({type: 'system', subtype: 'init', tools: [], mcp_servers: [], session_id: sid});
+  out({type: 'assistant', message: {model: 'fake-claude', content: [{type: 'text', text: replies[agent]}]}});
+  out({type: 'result', subtype: 'success', is_error: false, result: replies[agent], session_id: sid});
+});
+`);
+  chmodSync(file, 0o755);
+  return file;
+}

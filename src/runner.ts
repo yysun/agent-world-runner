@@ -21,6 +21,7 @@ export async function run(options: RunOptions): Promise<number> {
   let fatal: Error | undefined, stopping = false, outcome: 'done' | 'blocked' | 'stuck' | undefined;
   const stop = (error: Error) => { fatal ??= error; stopping = true; };
   options.signal?.addEventListener('abort', () => stop(new Error('interrupted')), {once: true});
+  if (options.signal?.aborted) stop(new Error('interrupted')); // a cancelled request never posts its message
 
   function serialPerAgent<T>(id: string, task: () => Promise<T>): Promise<T> {
     const next = (agentQueues.get(id) || Promise.resolve()).then(task);

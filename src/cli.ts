@@ -2,19 +2,38 @@
 // llm-router command: run an agent-world world's workflow with agents on Claude, Codex or Ollama sessions.
 //   llm-router [--world <dir>] "<message>"   send a message and run until the router settles
 //   llm-router [--world <dir>] --reset       clear the router's run state and saved turns (keeps sessions)
+//   llm-router serve --world <dir> [--world <dir> …] [--port <n>]   OpenAI-compatible endpoint on 127.0.0.1
 import path from 'node:path';
-import {createClaudeAdapter} from './adapters/claude.ts';
-import {createCodexAdapter} from './adapters/codex.ts';
 import {killAll} from './adapters/common.ts';
-import {createOllamaAdapter} from './adapters/ollama.ts';
-import {loadConfig} from './config.ts';
-import {createRouterClient} from './router-client.ts';
-import {run, type Output} from './runner.ts';
-import {openState} from './state.ts';
+import {openWorld} from './run-world.ts';
+import type {Output} from './runner.ts';
+import {startServer} from './server.ts';
 
-const usage = 'usage: llm-router [--world <dir>] "<message>" | llm-router [--world <dir>] --reset';
+const usage = 'usage: llm-router [--world <dir>] "<message>" | llm-router [--world <dir>] --reset\n' +
+  '       llm-router serve --world <dir> [--world <dir> ...] [--port <n>]';
+
+async function serve(argv: string[]): Promise<number> {
+  const worlds: string[] = [];
+  let port = 8787;
+  for (let i = 0; i < argv.length; i++) {
+    if (argv[i] === '--world') worlds.push(path.resolve(argv[++i] || '.'));
+    else if (argv[i] === '--port') port = Number(argv[++i]);
+    else { console.error(usage); return 1; }
+  }
+  if (!worlds.length || !Number.isInteger(port) || port < 0 || port > 65535) { console.error(usage); return 1; }
+  const apiKey = process.env.LLM_ROUTER_API_KEY || undefined;
+  const server = await startServer({worlds, port, apiKey});
+  console.error(`llm-router serving ${server.models.join(', ')} at http://127.0.0.1:${server.port}/v1`);
+  if (!apiKey) console.error('warning: LLM_ROUTER_API_KEY is not set; any local process (including Docker containers) can use your subscriptions');
+  // The first SIGINT/SIGTERM shuts down cleanly; handlers are `once`, so a second one exits at once.
+  return new Promise(resolve => {
+    const stop = () => { console.error('notice: shutting down; unfinished turns resume on the next request'); server.close().then(() => resolve(0)); };
+    process.once('SIGINT', stop); process.once('SIGTERM', stop);
+  });
+}
 
 async function main(argv: string[]): Promise<number> {
+  if (argv[0] === 'serve') return serve(argv.slice(1));
   let world = process.cwd(), reset = false;
   const words: string[] = [];
   for (let i = 0; i < argv.length; i++) {
@@ -26,14 +45,10 @@ async function main(argv: string[]): Promise<number> {
   const message = words.join(' ').trim();
   if (!reset && !message) { console.error(usage); return 1; }
 
-  const config = loadConfig(world);
-  const state = openState(world);
-  const release = state.acquireLock();
+  const opened = openWorld(world);
   try {
-    const router = createRouterClient(world, config.router);
     if (reset) {
-      await router.reset();
-      state.clearInflight();
+      await opened.reset();
       console.error('notice: router run state and saved turns cleared; agent sessions kept');
       return 0;
     }
@@ -46,16 +61,9 @@ async function main(argv: string[]): Promise<number> {
     const controller = new AbortController();
     const onSigint = () => { process.stderr.write('notice: interrupted; unfinished turns resume on the next run\n'); controller.abort(); killAll(); };
     process.once('SIGINT', onSigint);
-    try {
-      return await run({config, state, router, output, message, signal: controller.signal,
-        timeoutMs: Number(process.env.LLM_ROUTER_TURN_TIMEOUT_MS) || undefined,
-        adapters: {
-          claude: createClaudeAdapter({workdir: state.workdir}),
-          codex: createCodexAdapter({workdir: state.workdir}),
-          ollama: createOllamaAdapter({historyDir: state.ollamaDir}),
-        }});
-    } finally { process.off('SIGINT', onSigint); }
-  } finally { release(); }
+    try { return await opened.run(message, output, controller.signal); }
+    finally { process.off('SIGINT', onSigint); }
+  } finally { opened.release(); }
 }
 
 main(process.argv.slice(2)).then(code => { process.exitCode = code; },
