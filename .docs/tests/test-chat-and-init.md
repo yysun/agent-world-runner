@@ -1,12 +1,12 @@
 # E2E: chat and init (live)
 
-Uses the Claude subscription (every generated agent is `claude`). Budget: 4 agent turns.
+Uses the Claude subscription (every generated agent is `claude`). Budget: 8 agent turns.
 
 ## Preconditions
 
 - `claude auth status` reports a claude.ai subscription login.
 - A sibling `agent-world-skill` clone at the tested commit, or `AGENT_WORLD_ROUTER` set.
-- An empty scratch folder `<scratch>/handoff-demo`.
+- Empty scratch folders `<scratch>/handoff-demo` and `<scratch>/fanout-demo`.
 
 ## Scenario 1: init a world
 
@@ -29,3 +29,12 @@ Uses the Claude subscription (every generated agent is `claude`). Budget: 4 agen
   - After the second message, `.llm-router/sessions.json` has the same two session ids as after
     the first, and the second answers build on the first.
   - Exit code 0, and no lock file is left.
+
+## Scenario 3: a parallel pattern
+
+- Action: `init multi-agent-fan-out --dir <scratch>/fanout-demo`, then pipe one plain message,
+  "Review this plan: ship a login page with email magic links.", into `chat`.
+- Expected:
+  - `@lead` runs first, then `@qa` and `@security` (in either order), then `@collector`, and
+    `== done ==` is printed.
+  - Exit 0.

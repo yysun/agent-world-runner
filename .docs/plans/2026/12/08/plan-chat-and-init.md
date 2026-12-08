@@ -13,28 +13,45 @@ patterns, proved by the skill's own eval script.
 ## Boundaries and decisions
 
 - **Command words (`src/cli.ts`):**
-  - `argv[0]` of `serve`, `chat` or `init` always selects that command. This replaces the
-    `f196327` rule; the user confirmed `serve` stays, with no `server` alias.
-  - A first argument that is one word of letters and dashes (no spaces, so the user did not quote a
-    sentence) within Levenshtein distance 2 of `serve`, `chat`, `init` or `reset` is refused:
-    `unknown command "server"; did you mean "serve"? Quote a message that starts with this word.`
-    Exit 1, and the world is never opened.
-  - `--help` prints usage for all commands.
+  - The command word is the first argument that is not an option or an option's value. Options
+    taking a value are `--world`, `--port` and `--dir`. If that word is `serve`, `chat`, `init` or
+    `help`, it selects the command, which parses all the other arguments itself:
+    - `serve`: `--world` (repeatable) and `--port`;
+    - `chat`: one `--world`;
+    - `init`: `<pattern>` and `--dir`;
+    - a message: `--world`, `--reset`, `--help`.
+    An option that command does not take, such as `--port` with chat, is a usage error (exit 1).
+    So `llm-router --world x chat` works. This replaces the `f196327` rule; the user confirmed
+    `serve` stays, with no `server` alias.
+  - Near-miss refusal: the word is letters and dashes only, within Levenshtein distance 2 of
+    `serve`, `chat`, `init` or `reset`, and nothing follows it except options or a pattern id.
+    `help` is an exact command only, left out of the near-miss set so `llm-router hello` still runs.
+    A one-word message that is close to a command must have a second word or go through `chat`.
+    Unquoted `help me …` prints usage. Then exit 1 with `unknown command "server"; did you mean "serve"?` (`--reset` for reset),
+    and the world is never opened. Multi-word unquoted messages (`what is a monorepo`) still run.
 - **Shared output:** move the command line's `Output` (stdout messages, stderr notices,
   `LLM_ROUTER_DEBUG`) into `src/run-world.ts` as `terminalOutput()`, used by the one-shot command
   and by chat.
 - **Chat (`src/chat.ts`, `chat(world)`):**
+  - At startup `loadConfig(dir)`; a `ConfigError` prints and exits 1. Extra words after `chat` are a
+    usage error.
   - `readline` on stdin, iterated with `for await`, so piped lines run one after another. The
-    prompt `you> ` is shown only on a terminal.
+    prompt `you> ` is shown only on a terminal. readline is never paused during a run: in raw
+    terminal mode Ctrl-C reaches the program only through readline.
   - Per message: `openWorld(dir)`, then `run`, then `release` in `finally`. The lock is held only
     while a message runs. `ConfigError` and `LockError` print `error: …` and the chat continues.
-  - The run's exit code is not the chat's exit code: blocked and failed runs print their notices
-    and the chat continues. The chat exits 0 at `/exit`, at end of input, or on Ctrl-C at the
-    prompt.
+  - The run's exit code is not the chat's: blocked and failed runs print their notices and the chat
+    continues. The chat exits 0 at `/exit`, at end of input, or on Ctrl-C at an empty prompt. It
+    always ends with `rl.close()` so the loop's `finally` runs; never `process.exit` while a run
+    holds the lock.
   - Ctrl-C: one handler is attached to both `rl` `SIGINT` (terminal) and `process` `SIGINT` (piped).
-    While a run is active it aborts the run's controller, calls `killAll()` and prints
-    `notice: interrupted; unfinished turns resume on the next message`; the next message recovers
-    the saved turn. With no run active it ends the chat.
+    - During a run, it aborts that run's controller, calls `killAll()` and prints
+      `notice: interrupted; unfinished turns resume on the next message`. The next message
+      recovers the saved turn.
+    - A second Ctrl-C while that run is still stopping exits 130. Like serve, the lock holder is
+      then dead, and the next run takes over.
+    - At the prompt, a partly typed line is cleared and the prompt shown again; an empty prompt
+      ends the chat.
   - Commands: `/exit`, `/reset` (`openWorld(dir).reset()`, then release), and `/help`. Any other
     `/…` line prints `unknown command; /help lists commands` and is not sent. Empty lines are
     ignored.
@@ -42,12 +59,12 @@ patterns, proved by the skill's own eval script.
 - **Init (`src/init.ts`, data in `src/templates/patterns.ts`):**
   - `init(pattern, dir)`. An unknown or missing pattern lists the ten ids with descriptions and
     exits 1. `--dir` defaults to cwd and is created if missing.
-  - Refuses (exit 1, writes nothing) if `.agent-world/world.json`, `.agent-world/prompts/` or
-    `llm-router.json` exists.
+  - Refuses (exit 1, writes nothing) if `.agent-world/` or `llm-router.json` exists at all, so an old
+    eval contract, router state or `.llm-router/` never mixes with a new world.
   - Writes `.agent-world/world.json`, `.agent-world/prompts/<agent>.md`, `.agent-world/world.eval.md`
     and `llm-router.json`, following the canonical shape of `init-agent-world.md`:
-    - `world`: id and name are the kebab-cased folder basename, plus stopToken, turnLimit and
-      `mode: host_delegated`.
+    - `world`: id and name are the kebab-cased folder basename (`world` if that is empty), plus
+      stopToken, turnLimit and `mode: host_delegated`.
     - `workflow`: type is the pattern id; entry and entryAgent are set; nodes contain only `agent`,
       `instruction` and `requires`; edges is a keyed object; no `enforceEdges`.
     - `parallelDispatch: true` only for broadcast, multi-agent-fan-out, fan-in-collector and
@@ -60,7 +77,7 @@ patterns, proved by the skill's own eval script.
     | broadcast | human→broadcaster→{researcher, critic, planner}→collector (requires all three) | 16 |
     | direct-handoff | human→sender→receiver | 8 |
     | multi-agent-fan-out | human→lead→{qa, security}→collector (requires both) | 12 |
-    | fan-in-collector | human→{researcher, analyst} (entry researcher)→collector (requires both) | 12 |
+    | fan-in-collector | human→{researcher, analyst} (entry researcher); researcher→{analyst, collector}; analyst→collector; collector requires both | 12 |
     | sequential-pipeline | human→intake→architect→builder→reviewer→final | 12 |
     | intent-router | human→router→one of {docs, code, ops}; specialists are final | 8 |
     | fsm-state-token | human→state_router↔{planner, executor, reviewer}; state_router stops on `[STATE=DONE]` | 16 |
@@ -68,10 +85,24 @@ patterns, proved by the skill's own eval script.
     | orchestrator-worker | human→orchestrator→{worker_a, worker_b}→synthesizer (requires both) | 12 |
     | free-mention | coordinator, researcher, critic; one node each; edges `{}`; entry coordinator | 8 |
 
+  - **fan-in-collector (AR probe):** with lanes only from `human`, a plain message woke only the
+    entry researcher, and its `@collector` was dropped while analyst had not run, so the run ended
+    `idle` without a result. A plain message now runs researcher, then `@analyst`, then
+    `@collector`: the lanes run in sequence. Mentioning `@researcher` and `@analyst` on separate
+    lines still runs them in parallel. The researcher always hands off to `@analyst`, one rule for
+    both paths (AR round 2, checked with the router): in parallel, if analyst finishes first, the
+    analyst runs a second time before the collector. `world.eval.md` and the living doc state this
+    cost.
+  - **Stopping agents:** template data marks the agents that end the run (`stops`, kept out of
+    `world.json`). These are the final nodes, fsm's `state_router` on `[STATE=DONE]`, and every
+    free-mention agent; their prompts carry the stop token. A test asserts that every pattern has
+    at least one, because the eval's final-node check is vacuous for fsm's cycle.
   - **Prompts** are generated from one skeleton plus per-agent role text and node instruction:
     - "You are @<id>, <role>."
     - The task.
-    - The allowed handoffs, as paragraph-start `@mentions` of the allowed next agents.
+    - The allowed handoffs, as paragraph-start `@mentions` of the allowed next agents. Multi-lane
+      agents (broadcaster, lead, orchestrator) put each mention on its own line; single-target
+      agents (intent router, debate con) mention exactly one.
     - "Never run tools directly; you have no tools." This satisfies the eval's tool check.
       Unlike skill rule 16, there is no host-action instruction, because llm-router denies host
       actions and every request would waste a turn.
@@ -82,9 +113,15 @@ patterns, proved by the skill's own eval script.
     deterministic checks, and the routing cases the pattern requires as fenced json blocks.
     Cases use only steps the eval harness supports: `user`, and `complete` of a single pending
     `agent_instruction`.
-    - The harness cannot complete parallel batch turns. In parallel patterns, cases after a batch
-      (collector waits for lanes, synthesizer merges) are covered by llm-router tests (real router,
-      fake backends) instead. `world.eval.md` states this.
+    - The harness cannot complete parallel batch turns. "One message queues several lanes" is still
+      a case (`expect.type: agent_instruction_batch`). "The join waits" is a case too: a single
+      lane completes with `@collector` before the others, and the run goes `idle`. Only "the join
+      runs after all lanes" is covered by llm-router tests (real router, fake backends), and
+      `world.eval.md` says so.
+    - Pattern cases (AR probe): intent-router routes a valid specialist, blocks `@unknown`
+      (`unknown_mention_target`), and blocks a specialist routing back. Debate covers
+      alternation, the judge stopping, and the turn-limit block. fsm covers a state token reaching
+      its node and `[STATE=DONE]` ending the run.
   - **`llm-router.json`:** every agent is `{"provider": "claude"}`. `router` is the absolute path
     from `AGENT_WORLD_ROUTER` if set, else `<llm-router repo>/../agent-world-skill/skills/agent-world/scripts/agent-world-router.js`
     if that file exists. Otherwise `router` is omitted and init prints how to set it.
@@ -96,8 +133,15 @@ patterns, proved by the skill's own eval script.
   - validates `world.json` against the skill's `world.schema.json` with the skill's installed `ajv`
     (`ajv/dist/2020`, loaded from the sibling clone through `createRequire`; the test fails with a
     clear message if the sibling clone or `ajv` is missing, never skips);
-  - runs one message through `run` with fake backends, scripted from the pattern's happy path, to
-    `done`. This covers the batch cases the eval cannot.
+  - runs one plain message, with no mentions, through `run` with fake backends, scripted from the
+    pattern's happy path, to `done`. This covers the batch cases the eval cannot. The scripts live
+    in `test/`, not in templates.
+- **Per-turn wording (`src/prompt.ts`):** the closing line says "mention the target agent … and stop
+  after that handoff", which discourages multi-lane handoffs. Change it to "mention each target
+  agent at the start of its own line and stop after the handoff". This changes the per-turn text of
+  every world but not the session prompt hash, so sessions continue; the living doc notes it.
+- **Size tracking:** core is about 1140 lines against 1150 after phase 2. If it overruns, cut code
+  or ask to raise the budget; never raise it silently.
 - **Size:** `npm run size` reports core (`src/*.ts`, `src/adapters/*.ts`) and templates
   (`src/templates/*.ts`) separately. Budgets: `src/chat.ts` ≤ 120 lines, `src/init.ts` ≤ 150, core
   total ≤ 1150, templates ≤ 500.
@@ -113,48 +157,72 @@ patterns, proved by the skill's own eval script.
 - **Drift from agent-world-skill.** Templates copy the skill's mapping at commit `07a5415`. The
   eval and schema tests catch structural drift when the sibling clone changes; semantic drift in
   prompts is not caught.
-- **Ctrl-C handling differs between a terminal and piped input.** Tests cover the piped path by
-  sending SIGINT to a spawned chat. The terminal path is exercised in ET under `script` (a
-  pseudo-terminal), if available.
+- **Ctrl-C handling differs between a terminal and piped input.** Tests cover both deterministically
+  with a fake `claude`: piped input by sending SIGINT to the spawned chat, and the terminal by
+  running it in a pseudo-terminal and typing `\x03`: `script -q /dev/null <cmd…>` on macOS, and
+  `script -qfc "<cmd>" /dev/null` on Linux (util-linux).
+- **Silent stalls.** A run that settles `idle` without `done` prints nothing today (for example a
+  lane that forgets its `@collector`). Printing a notice would change the existing command's
+  output, so it is the user's call and is not part of this story.
+- **Prompt semantics are only spot-checked live** (direct-handoff and multi-agent-fan-out).
 - **One-way changes:** none. New files and commands only. The changed command-word rule affects
   only unquoted messages whose first word is a command or near one.
 
 ## Phased Tasks
 
-### 1. Templates proved against the skill (probe first)
+### 1a. Probe: ten worlds against the skill
 
-- [ ] `src/templates/patterns.ts`: data for the ten patterns (agents, roles, scopes, nodes, edges,
-      requires, turnLimit, parallel, eval cases, happy-path script).
-- [ ] `src/init.ts`: render world.json, prompts, world.eval.md and llm-router.json, with router
-      discovery and the no-overwrite check.
+- [ ] `src/templates/patterns.ts` (data for the ten patterns: agents, roles, scopes, nodes, edges,
+      requires, turnLimit, parallel, stops, eval cases) and `src/init.ts` (renders world.json,
+      prompts, world.eval.md and llm-router.json). For each pattern, run the eval script, the schema
+      check and one plain message with fake backends. Record the result here before continuing.
+      Decision rule: see Risks.
+
+### 1b. Init tests
+
 - [ ] `test/init.test.ts`:
       - all ten pass `agent-world-eval.js` and the schema;
-      - each runs one message to `done` with fake backends;
-      - parallel patterns dispatch their lanes as one batch and the join waits for both lanes;
-      - the no-overwrite check writes nothing; an unknown pattern lists the ids and exits 1;
+      - each runs one plain message to `done` with fake backends;
+      - parallel patterns dispatch their lanes as one batch (fan-in: the two-line
+        `@researcher`/`@analyst` message) and the join waits for every lane;
+      - every pattern has a stopping agent whose prompt holds the stop token;
+      - an existing `.agent-world/` or `llm-router.json` makes init write nothing; an unknown
+        pattern lists the ids and exits 1; an empty kebab name becomes `world`;
       - router discovery writes the `AGENT_WORLD_ROUTER` path when set;
       - `serve` lists a generated world under its kebab-case id.
-      Record the probe result here before continuing.
+- [ ] `src/prompt.ts` closing-line wording; `package.json` `size` script reports core and
+      templates separately.
 
 ### 2. Chat and command words
 
-- [ ] `src/run-world.ts` `terminalOutput()`; `src/cli.ts` command-word rule, `chat`, `init`,
-      `--help`.
+- [ ] `src/run-world.ts` `terminalOutput()`; `src/cli.ts` options-first parsing, command words,
+      near-miss refusal, `chat`, `init`, `help`/`--help`.
 - [ ] `src/chat.ts` per decisions.
-- [ ] `test/chat.test.ts`, spawning `cli.ts chat` with fake `claude` binaries and piped stdin:
-      - two messages, where the second continues the sessions and agents get only unseen messages;
+- [ ] `test/helpers.ts`: `fakeClaudeBin` can hang an agent only once (a marker file), so a resumed
+      turn completes.
+- [ ] `test/chat.test.ts`, spawning `cli.ts chat` with fake `claude` binaries:
+      - piped: two messages, where the second continues the sessions and agents get only unseen
+        messages;
       - `/help`; an unknown `/x` is not sent; `/reset` keeps sessions;
-      - a blocked run and a lock held by another process each print a reason and the chat continues;
+      - a blocked run and a lock held by another process each print a reason and the chat
+        continues;
+      - a bad `--world` exits 1 at startup; `chat extra words` is a usage error;
       - SIGINT during a hanging turn aborts the run, kills the CLI process and keeps the chat
         running, and the next message finishes the saved turn;
-      - SIGINT at the prompt and end of input both exit 0;
-      - the lock file is absent between messages.
+      - SIGINT at the prompt and end of input both exit 0; the lock file is absent between
+        messages;
+      - pseudo-terminal under `script -q /dev/null`: Ctrl-C during a hanging turn returns to the
+        prompt, and Ctrl-C at an empty prompt exits 0 with no lock left.
 - [ ] Command-word tests:
-      - `server`, `chats` and `int` are refused with the hint, and no world is opened;
+      - `server`, `chats`, `int` and `reset` are refused with the right hint, and no world is
+        opened;
+      - `--world x chat` runs chat;
+      - unquoted `what is a monorepo` runs as a message;
       - `llm-router "serve me a plan"` runs as a message;
-      - `--help` lists serve, chat and init.
-      The existing test "serve followed by words is a message" is replaced by these, an intended
-      change from the REQ.
+      - `help` and `--help` list serve, chat and init; `llm-router hello` runs as a message;
+      - `serve --world a --world b --port 0` lists both models; `chat --port 1` is a usage error.
+      These replace the existing test "serve followed by words is a message", an intended change
+      from the REQ.
 
 ### 3. Docs
 
@@ -167,4 +235,4 @@ patterns, proved by the skill's own eval script.
 ## Validation
 
 - `npm test`; `npm run size`.
-- Live E2E: `.docs/tests/test-chat-and-init.md` (≤ 4 agent turns).
+- Live E2E: `.docs/tests/test-chat-and-init.md` (≤ 8 agent turns).

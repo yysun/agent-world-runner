@@ -30,8 +30,9 @@ Trying a world with llm-router takes two separate setups the user wants to skip:
 - [ ] A follow-up message continues the same agent sessions; each agent receives only messages it
       has not seen.
 - [ ] Ctrl-C during a run stops that run (unfinished turns are kept for the next message) and
-      returns to the prompt. Ctrl-C or Ctrl-D at an empty prompt, or `/exit`, ends the chat with
-      exit code 0.
+      returns to the prompt; a second Ctrl-C while that run is still stopping exits at once (130).
+      Ctrl-C on a partly typed line clears it. Ctrl-C or Ctrl-D at an empty prompt, or `/exit`,
+      ends the chat with exit code 0 after releasing the world.
 - [ ] `/reset` does what `--reset` does (clears router run state and saved turns, keeps sessions);
       `/help` lists the commands. Any other line starting with `/` is refused with a hint and never
       sent to the world.
@@ -39,7 +40,9 @@ Trying a world with llm-router takes two separate setups the user wants to skip:
       use the world between messages. A message sent while another process holds the lock is
       refused with a clear message, and the chat continues.
 - [ ] A blocked run, an error or a refused message leaves the chat running and prints the reason.
-      Piped input (not a terminal) runs every line in order and then exits with code 0.
+      Piped input (not a terminal) runs every line in order and then exits with code 0. A world
+      that fails to load is reported at startup with exit 1; extra words after `chat` are a usage
+      error.
 
 ### Init
 
@@ -51,30 +54,41 @@ Trying a world with llm-router takes two separate setups the user wants to skip:
 - [ ] It writes `.agent-world/world.json`, `.agent-world/prompts/<agent>.md` for every agent,
       `.agent-world/world.eval.md`, and `llm-router.json`. These follow agent-world-skill's init
       conventions for that pattern: agents, context scopes, `parallelDispatch`, prompt rules and stop
-      token.
+      token. One departure: prompts do not invite host actions, because llm-router denies them.
+      At least one agent of every pattern ends the run with the stop token.
 - [ ] Every generated world passes agent-world-skill's schema validation and its deterministic eval
       script, `agent-world-eval.js`, against the generated `world.eval.md`. The eval contract covers
-      that pattern's required routing cases.
+      the pattern's required routing cases that the eval harness can express. The harness cannot
+      complete parallel batch turns, so a join running after all its lanes is covered by
+      llm-router tests instead, and the contract says so.
+- [ ] A plain message, with no `@mention`, typed into `llm-router chat` runs every generated pattern
+      to `done` when each agent follows its prompt. The test uses scripted replies.
 - [ ] `llm-router.json` maps every agent to the `claude` provider. It points `router` at the
       router found from `AGENT_WORLD_ROUTER` or a sibling `agent-world-skill` clone; if neither is
       found, it says so and tells the user how to set it.
-- [ ] `init` never overwrites. If `.agent-world/world.json`, `.agent-world/prompts/` or
-      `llm-router.json` already exists, it writes nothing, names the existing file and exits 1.
-- [ ] `world.id` is the target folder's name in kebab-case. The generated world is listed by
-      `llm-router serve` under that id.
+- [ ] `init` never overwrites. If `.agent-world/` or `llm-router.json` already exists, it writes
+      nothing, names the existing path and exits 1.
+- [ ] `world.id` is the target folder's name in kebab-case (`world` if that is empty). The
+      generated world is listed by `llm-router serve` under that id.
 
 ### Command words
 
-- [ ] A first argument of `serve`, `chat` or `init` always selects that command. A first argument
-      that is a single word one or two letters away from a command, or from `--reset` without the
-      dashes (for example `server`, `chats`, `int`), is refused with a "did you mean" hint and never
-      sent to a world. A message that starts with a command word must be quoted
-      (`llm-router "serve me a plan"`). `--help` lists every command.
+- [ ] A first word (the first argument that is not an option, wherever `--world` sits) of `serve`,
+      `chat`, `init` or `help` always selects that command. A message that is one word, one or two
+      letters away from `serve`, `chat`, `init` or `reset` (for example `server`, `chats`, `int`,
+      `reset`),
+      or such a word followed only by options or a pattern id, is refused with a "did you mean"
+      hint (`--reset` for reset) and never sent to a world. Unquoted multi-word messages whose
+      first word only resembles a command still run (`llm-router what is a monorepo`). A message
+      that starts with a command word must be quoted (`llm-router "serve me a plan"`).
+      `--help` and `help` list every command.
 
 ### Live acceptance
 
 - [ ] `init` creates a world, and `llm-router chat` holds a two-message conversation with it on
       real backends. The second message continues the first message's sessions.
+- [ ] A generated parallel pattern (`multi-agent-fan-out`) runs one plain message to `done` on real
+      backends.
 
 ## Constraints
 
