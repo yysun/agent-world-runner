@@ -136,6 +136,18 @@ patterns, proved by the skill's own eval script.
   - runs one plain message, with no mentions, through `run` with fake backends, scripted from the
     pattern's happy path, to `done`. This covers the batch cases the eval cannot. The scripts live
     in `test/`, not in templates.
+- **Hand-off visibility (`src/runner.ts`, user decision after AR):**
+  - The runner records the agent of the last completed turn. When `run` ends with no outcome (no
+    `done`, `blocked` or stuck), no fatal error, and at least one turn completed, it emits
+    `output.notice('run ended without a final answer: the last reply, from @<agent>, started no further turn')`.
+    The exit code stays 0. The CLI and chat print it on stderr; `serve` includes it in the reply
+    text through its existing notice path.
+  - `Output` gains an optional `working(agent, label)`, called when a turn starts (label =
+    provider plus the configured model, if any). The CLI and chat print `… @con (codex) is working`
+    on stderr; `serve` leaves it out. Recovered saved answers do not call it, because no backend
+    call is made.
+  - No hand-off timer and no router change: the router returns `idle` at once when nothing is
+    pending. The per-turn backend timeout is unchanged.
 - **Per-turn wording (`src/prompt.ts`):** the closing line says "mention the target agent … and stop
   after that handoff", which discourages multi-lane handoffs. Change it to "mention each target
   agent at the start of its own line and stop after the handoff". This changes the per-turn text of
@@ -223,6 +235,16 @@ patterns, proved by the skill's own eval script.
       - `serve --world a --world b --port 0` lists both models; `chat --port 1` is a usage error.
       These replace the existing test "serve followed by words is a message", an intended change
       from the REQ.
+
+### 2b. Hand-off visibility
+
+- [ ] `src/runner.ts` stall notice and `working` calls; `terminalOutput()` prints `working`.
+- [ ] Tests:
+      - a lane that mentions no one ends with the notice and exit 0 (runner);
+      - `done`, `blocked` and error runs do not get the notice;
+      - `serve`'s reply text contains the notice;
+      - the CLI's stderr shows one `is working` line per turn;
+      - a recovered saved answer prints no `is working` line.
 
 ### 3. Docs
 

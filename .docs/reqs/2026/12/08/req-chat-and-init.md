@@ -83,6 +83,19 @@ Trying a world with llm-router takes two separate setups the user wants to skip:
       that starts with a command word must be quoted (`llm-router "serve me a plan"`).
       `--help` and `help` list every command.
 
+### Hand-off visibility (added at the user's request during AR)
+
+- [ ] When a run settles with no final answer, no block and no error, the user gets a notice in
+      the command line, chat and `serve`'s reply text. This happens when the router has nothing
+      pending, for example because an agent's reply mentioned no one who could run. The notice is
+      `run ended without a final answer: the last reply, from @<agent>, started no further turn`.
+      The exit code stays 0.
+- [ ] The command line and chat print `… @<agent> (<provider>[/<model>]) is working` on stderr
+      when each turn starts, so a long wait shows who is busy. `serve` does not add it to replies.
+- [ ] The existing per-turn timeout (`LLM_ROUTER_TURN_TIMEOUT_MS`, default 10 minutes) stays as it
+      is. A hung agent still ends its run with a `TIMEOUT` error, and the turn is kept for the next
+      message. No timer is added for hand-offs: the router reports a missed hand-off at once.
+
 ### Live acceptance
 
 - [ ] `init` creates a world, and `llm-router chat` holds a two-message conversation with it on
@@ -97,7 +110,7 @@ Trying a world with llm-router takes two separate setups the user wants to skip:
 - The existing `llm-router "<message>"`, `--reset` and `serve` behaviour and exit codes stay
   unchanged, apart from the command-word rule above. That rule replaces the `serve` rule added in
   `f196327` (`serve` followed by words was a message); `init <pattern>` needs a word after the
-  command.
+  command. The hand-off notices add stderr lines to existing commands (approved by the user).
 - The chat loop is about 120 lines or less of runtime code. Pattern templates are data, counted
   separately in `npm run size`.
 
