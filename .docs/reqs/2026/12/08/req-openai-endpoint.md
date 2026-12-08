@@ -27,8 +27,9 @@ agent message produced by the run.
 - [ ] A run behaves as the command line: same router, sessions, recovery of saved turns, host-action
       denial, run lock. Notices, `blocked` results and errors appear in the reply text; the stream
       still ends with `[DONE]`.
-- [ ] Requests to the same world run one at a time, in arrival order; a world locked by a command-line
-      run answers HTTP 409.
+- [ ] Requests to the same world run one at a time, in arrival order; a world already locked by a
+      command-line run when the request arrives answers HTTP 409; a command-line run that takes the
+      world while the request is queued is reported in the reply text.
 - [ ] A client that disconnects stops the run as an interrupt does: no new turns start and unfinished
       turns are finished on the next request.
 - [ ] Requests from web pages are refused: the `Host` header must name `127.0.0.1`, `localhost`,
