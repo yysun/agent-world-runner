@@ -1,0 +1,30 @@
+{
+  "world": {
+    "id": "debate",
+    "name": "debate",
+    "stopToken": "<world>pass</world>",
+    "turnLimit": 8,
+    "mode": "host_delegated"
+  },
+  "workflow": {
+    "type": "sequential-pipeline",
+    "entry": "pro",
+    "entryAgent": "pro",
+    "nodes": {
+      "pro": {"agent": "pro", "instruction": "Make the affirmative case once, then hand off to con."},
+      "con": {"agent": "con", "instruction": "Answer the affirmative case once, then hand off to judge."},
+      "judge": {"agent": "judge", "instruction": "Weigh both sides, give a verdict, and end with the stop token."}
+    },
+    "edges": {
+      "human": ["pro"],
+      "pro": ["con"],
+      "con": ["judge"],
+      "judge": []
+    }
+  },
+  "agents": {
+    "pro": {"role": "affirmative_debater", "promptPath": "prompts/pro.md", "contextScope": "agent"},
+    "con": {"role": "negative_debater", "promptPath": "prompts/con.md", "contextScope": "agent"},
+    "judge": {"role": "debate_judge", "promptPath": "prompts/judge.md", "contextScope": "global"}
+  }
+}

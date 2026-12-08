@@ -1,0 +1,8 @@
+{
+  "router": "../../../agent-world-skill/skills/agent-world/scripts/agent-world-router.js",
+  "agents": {
+    "pro": {"provider": "claude", "model": "sonnet"},
+    "con": {"provider": "codex"},
+    "judge": {"provider": "ollama", "model": "gemma4:e4b"}
+  }
+}

@@ -1,0 +1,74 @@
+// Test helpers: temp copies of fixture worlds wired to the real agent-world-skill router, and
+// scripted fake backends that identify the agent from its system prompt ("You are @<id>").
+import {cpSync, mkdtempSync, readFileSync, writeFileSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import path from 'node:path';
+import {fileURLToPath} from 'node:url';
+import {SessionLost, type Adapter, type SendInput} from '../src/adapters/common.ts';
+import {loadConfig} from '../src/config.ts';
+import {createRouterClient} from '../src/router-client.ts';
+import {run, type Output} from '../src/runner.ts';
+import {openState} from '../src/state.ts';
+
+export const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+export const ROUTER = process.env.AGENT_WORLD_ROUTER || path.resolve(repo, '../agent-world-skill/skills/agent-world/scripts/agent-world-router.js');
+
+export function makeWorld(source: 'debate' | 'fanout', edit?: (world: any, config: any) => void): string {
+  const from = source === 'debate' ? path.join(repo, 'examples/debate') : path.join(repo, 'test/fixtures/fanout');
+  const dir = mkdtempSync(path.join(tmpdir(), `llm-router-${source}-`));
+  cpSync(from, dir, {recursive: true});
+  const worldFile = path.join(dir, '.agent-world/world.json'), configFile = path.join(dir, 'llm-router.json');
+  const world = JSON.parse(readFileSync(worldFile, 'utf8')), config = JSON.parse(readFileSync(configFile, 'utf8'));
+  config.router = ROUTER;
+  edit?.(world, config);
+  writeFileSync(worldFile, JSON.stringify(world, null, 2));
+  writeFileSync(configFile, JSON.stringify(config, null, 2));
+  return dir;
+}
+
+export type Call = {agent: string; sessionId?: string; text: string};
+type Reply = string | Error | ((call: Call, n: number) => string | Error | Promise<string | Error>);
+
+// One fake serves all providers; replies[agent] is a list consumed per call (the last entry repeats).
+export function fakeBackend(replies: Record<string, Reply[]>, options: {lost?: Set<string>; delayMs?: number} = {}) {
+  const calls: Call[] = [];
+  let active = 0, maxActive = 0, sessions = 0;
+  const activeByAgent = new Map<string, number>();
+  let sameAgentOverlap = false;
+  const adapter: Adapter = {
+    async send(input: SendInput) {
+      const agent = /You are @([\w-]+)/.exec(input.systemPrompt)?.[1] || '?';
+      if (input.sessionId && options.lost?.has(input.sessionId)) throw new SessionLost();
+      const call = {agent, sessionId: input.sessionId, text: input.text};
+      calls.push(call);
+      active++; maxActive = Math.max(maxActive, active);
+      activeByAgent.set(agent, (activeByAgent.get(agent) || 0) + 1);
+      if (activeByAgent.get(agent)! > 1) sameAgentOverlap = true;
+      try {
+        if (options.delayMs) await new Promise(resolve => setTimeout(resolve, options.delayMs));
+        const list = replies[agent] || ['ok <world>pass</world>'];
+        const n = calls.filter(c => c.agent === agent).length - 1;
+        let reply = list[Math.min(n, list.length - 1)];
+        if (typeof reply === 'function') reply = await reply(call, n);
+        if (reply instanceof Error) throw reply;
+        return {sessionId: input.sessionId || `fake-${agent}-${++sessions}`, text: reply, model: 'fake'};
+      } finally { active--; activeByAgent.set(agent, activeByAgent.get(agent)! - 1); }
+    },
+  };
+  return {adapter, calls, stats: () => ({maxActive, sameAgentOverlap})};
+}
+
+export async function runWorld(dir: string, message: string | undefined, adapter: Adapter, wrapRouter?: (router: any) => any) {
+  const config = loadConfig(dir), state = openState(dir);
+  const lines: string[] = [], order: string[] = [];
+  const output: Output = {
+    message: (agent, _label, text) => { order.push(agent); lines.push(`@${agent}: ${text}`); },
+    notice: text => lines.push(`notice: ${text}`), debug: () => undefined, final: text => lines.push(`final: ${text}`),
+  };
+  const base = createRouterClient(dir, config.router);
+  const router = wrapRouter ? wrapRouter(base) : base;
+  const code = await run({config, state, router, output, message, adapters: {claude: adapter, codex: adapter, ollama: adapter}});
+  return {code, lines, order, text: lines.join('\n'), state};
+}
+
+export const sessionsOf = (dir: string) => JSON.parse(readFileSync(path.join(dir, '.llm-router/sessions.json'), 'utf8')).agents;

@@ -130,28 +130,38 @@ through its file interface and executes each agent turn on a session-backed back
 
 ### 1. Feasibility: sessions continue across processes
 
-- [ ] Probe (scratch, not committed): Claude `--print --session-id <uuid>` then a second process with
+Probe results (2026-12-08, Claude Code 2.1.332, codex-cli 0.174.0): both passed.
+
+- Claude: `--session-id` then `--resume` in a second process (same cwd, isolation flags, haiku)
+  recalled the fact. Unknown session: exit 1, no `init` message, a `result` with
+  `subtype: error_during_execution` and `errors: ["No conversation found with session ID: <id>"]`.
+- Codex: persisted `thread/start`, then `thread/resume` + `turn/start` in a second app-server process
+  recalled the fact. Unknown thread: JSON-RPC error `-32600` "no rollout found for thread id <id>"
+  (a malformed id gives `-32600` "invalid session id: …", not treated as loss). The app-server exited
+  within 30 ms of stdin closing.
+
+- [x] Probe (scratch, not committed): Claude `--print --session-id <uuid>` then a second process with
       `--resume <uuid>` from the same cwd recalls a fact from turn one; record the error output of
       `--resume` with an unknown uuid. Decision: if recall fails, or the unknown-session error cannot
       be told apart from other failures, stop and return to AR (fallback: runner-sent history for
       Claude).
-- [ ] Probe: Codex `thread/start` (persisted) in one app-server process, shut down by closing stdin
+- [x] Probe: Codex `thread/start` (persisted) in one app-server process, shut down by closing stdin
       (record whether it exits on EOF); `thread/resume` + `turn/start` in a second process recalls
       the fact; record the error for an unknown thread id. Decision: same as above for Codex.
 
 ### 2. Runner core with fake backends
 
-- [ ] `package.json` (name, `bin: { "llm-router": "src/cli.ts" }`, `engines.node >=22.18`,
+- [x] `package.json` (name, `bin: { "llm-router": "src/cli.ts" }`, `engines.node >=22.18`,
       `test` script `node --test test/`), `.gitignore` (`.llm-router/`, `node_modules/`).
-- [ ] `src/config.ts`: load and validate `llm-router.json`; check against `world.json` agents; name→id.
-- [ ] `src/router-client.ts`: write request, run router with cleaned env, read result.
-- [ ] `src/state.ts`: run lock, `sessions.json` (atomic), seen keys, `inflight/`.
-- [ ] `src/prompt.ts`: build turn text from an `agent_instruction` and the session state.
-- [ ] `src/runner.ts`: result loop, locks, batch handling, host-action denial, session-loss retry,
+- [x] `src/config.ts`: load and validate `llm-router.json`; check against `world.json` agents; name→id.
+- [x] `src/router-client.ts`: write request, run router with cleaned env, read result.
+- [x] `src/state.ts`: run lock, `sessions.json` (atomic), seen keys, `inflight/`.
+- [x] `src/prompt.ts`: build turn text from an `agent_instruction` and the session state.
+- [x] `src/runner.ts`: result loop, locks, batch handling, host-action denial, session-loss retry,
       inflight recovery, terminal results.
-- [ ] `src/cli.ts`: arguments (`llm-router [--world <dir>] <message>`, `llm-router --reset`), output,
+- [x] `src/cli.ts`: arguments (`llm-router [--world <dir>] <message>`, `llm-router --reset`), output,
       exit codes, SIGINT, debug output.
-- [ ] Tests (`test/prompt.test.ts`, `test/runner.test.ts`) against the real router with scripted fake
+- [x] Tests (`test/prompt.test.ts`, `test/runner.test.ts`) against the real router with scripted fake
       adapters and fixture worlds:
       - debate run to `done`;
       - follow-up reuses sessions, sends only unseen non-own messages, always includes `routedFrom`;
@@ -173,22 +183,22 @@ through its file interface and executes each agent turn on a session-backed back
 
 ### 3. Backend adapters
 
-- [ ] `src/adapters/claude.ts`; tests with a fake `claude` executable (via `CLAUDE_BIN`): non-subscription
+- [x] `src/adapters/claude.ts`; tests with a fake `claude` executable (via `CLAUDE_BIN`): non-subscription
       login refused before any generation call; init listing a tool fails the turn; the recorded
       missing-session error → `SessionLost`; another failure → `BackendError`.
-- [ ] `src/adapters/codex.ts`; tests with a fake app-server (via `CODEX_BIN`): non-ChatGPT account
+- [x] `src/adapters/codex.ts`; tests with a fake app-server (via `CODEX_BIN`): non-ChatGPT account
       refused; the recorded missing-thread error → `SessionLost`; a tool item fails the turn.
-- [ ] `src/adapters/ollama.ts`; tests with a local fake HTTP server: history continues; a missing
+- [x] `src/adapters/ollama.ts`; tests with a local fake HTTP server: history continues; a missing
       history file → `SessionLost`.
 
 ### 4. Example world and docs
 
-- [ ] `examples/debate/`: world (pro → con → judge, one exchange), prompts, `llm-router.json` with
+- [x] `examples/debate/`: world (pro → con → judge, one exchange), prompts, `llm-router.json` with
       pro = claude, con = codex, judge = ollama.
-- [ ] Living doc `.docs/llm-router.md`: behaviour, config, state files, session rules, host-action
+- [x] Living doc `.docs/llm-router.md`: behaviour, config, state files, session rules, host-action
       denial, recovery, exit codes, limits (Ollama truncation, session lists, global-scope cap, ignored
       `dispatch.*`, tested router commit). Short `README.md` pointing to it.
-- [ ] E2E spec `.docs/tests/test-llm-router-runner.md` (created with this plan).
+- [x] E2E spec `.docs/tests/test-llm-router-runner.md` (created with this plan).
 
 ## Validation
 

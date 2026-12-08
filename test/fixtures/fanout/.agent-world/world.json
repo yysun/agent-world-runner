@@ -1,0 +1,22 @@
+{
+  "world": {"id": "fanout", "name": "fanout", "stopToken": "<world>pass</world>", "turnLimit": 12, "mode": "host_delegated"},
+  "workflow": {
+    "type": "fan-in-collector",
+    "entry": "lead",
+    "entryAgent": "lead",
+    "parallelDispatch": true,
+    "nodes": {
+      "lead": {"agent": "lead", "instruction": "Split the work between a and b."},
+      "a": {"agent": "a", "instruction": "Do lane a, then hand off to collector."},
+      "b": {"agent": "b", "instruction": "Do lane b, then hand off to collector."},
+      "collector": {"agent": "collector", "requires": ["a", "b"], "instruction": "Merge both lanes and end with the stop token."}
+    },
+    "edges": {"human": ["lead"], "lead": ["a", "b"], "a": ["collector"], "b": ["collector"], "collector": []}
+  },
+  "agents": {
+    "lead": {"role": "lead", "promptPath": "prompts/lead.md", "contextScope": "agent"},
+    "a": {"role": "worker", "promptPath": "prompts/a.md", "contextScope": "agent"},
+    "b": {"role": "worker", "promptPath": "prompts/b.md", "contextScope": "agent"},
+    "collector": {"role": "collector", "promptPath": "prompts/collector.md", "contextScope": "global"}
+  }
+}

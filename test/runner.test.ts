@@ -1,0 +1,193 @@
+// Runner integration tests: the real agent-world-skill router, fixture worlds and scripted fake backends.
+import assert from 'node:assert/strict';
+import {execFileSync, spawnSync} from 'node:child_process';
+import {readFileSync, readdirSync, writeFileSync} from 'node:fs';
+import path from 'node:path';
+import {test} from 'node:test';
+import {BackendError} from '../src/adapters/common.ts';
+import {ConfigError, loadConfig} from '../src/config.ts';
+import {createRouterClient} from '../src/router-client.ts';
+import {LockError, openState} from '../src/state.ts';
+import {fakeBackend, makeWorld, repo, runWorld, sessionsOf} from './helpers.ts';
+
+const debate = {
+  pro: ['Pro case.\n\n@con\nPlease respond.'],
+  con: ['Con case.\n\n@judge\nVerdict please.'],
+  judge: ['Verdict text.\n<world>pass</world>'],
+};
+const inflight = (dir: string) => readdirSync(path.join(dir, '.llm-router/inflight'));
+
+test('debate runs to done and keeps one session per agent', async () => {
+  const dir = makeWorld('debate'), fake = fakeBackend(debate);
+  const result = await runWorld(dir, 'Should small teams adopt monorepos?', fake.adapter);
+  assert.equal(result.code, 0, result.text);
+  assert.deepEqual(result.order, ['pro', 'con', 'judge']);
+  assert.match(result.text, /final: Verdict text/);
+  assert.deepEqual(Object.keys(sessionsOf(dir)).sort(), ['con', 'judge', 'pro']);
+  assert.deepEqual(inflight(dir), []);
+  assert.ok(fake.calls.every(call => !call.sessionId && call.text.includes('Conversation so far')));
+});
+
+test('a follow-up continues the same sessions and sends only unseen messages', async () => {
+  const dir = makeWorld('debate'), fake = fakeBackend(debate);
+  await runWorld(dir, 'First question about monorepos', fake.adapter);
+  const before = sessionsOf(dir);
+  const result = await runWorld(dir, 'Second question about startups', fake.adapter);
+  assert.equal(result.code, 0, result.text);
+  const after = sessionsOf(dir);
+  for (const agent of ['pro', 'con', 'judge']) assert.equal(after[agent].sessionId, before[agent].sessionId, agent);
+  const pro2 = fake.calls.filter(call => call.agent === 'pro')[1];
+  assert.equal(pro2.sessionId, before.pro.sessionId);
+  assert.ok(pro2.text.includes('Second question about startups'));
+  assert.ok(!pro2.text.includes('First question about monorepos'));
+  assert.ok(!pro2.text.includes('Pro case.'));
+  const judge2 = fake.calls.filter(call => call.agent === 'judge')[1];
+  assert.ok(judge2.text.includes('Con case.') && !judge2.text.includes('Verdict text'));
+});
+
+test('a host action is denied, the run continues, and a follow-up runs normally', async () => {
+  const dir = makeWorld('debate');
+  const fake = fakeBackend({...debate, pro: ['```agent-world-host-action\n{"kind": "shell", "reason": "run tests", "payload": {"cmd": "ls"}}\n```', ...debate.pro]});
+  const first = await runWorld(dir, 'Question one', fake.adapter);
+  assert.equal(first.code, 0, first.text);
+  assert.match(first.text, /asked for host action "shell"; denied/);
+  assert.ok(fake.calls.filter(call => call.agent === 'pro')[1].text.includes('denied'));
+  const second = await runWorld(dir, 'Question two', fake.adapter);
+  assert.equal(second.code, 0, second.text);
+  assert.match(second.text, /final: Verdict text/);
+});
+
+test('an off-edge handoff is blocked with exit code 2', async () => {
+  const dir = makeWorld('debate'), fake = fakeBackend({...debate, pro: ['Skipping ahead.\n\n@judge\nDecide now.']});
+  const result = await runWorld(dir, 'Question', fake.adapter);
+  assert.equal(result.code, 2, result.text);
+  assert.match(result.text, /blocked \(workflow_edge_blocked\)/);
+});
+
+test('batch turns run in parallel and turns of one agent never overlap', async () => {
+  const lead = ['Split.\n\n@a\nDo lane a.\n\n@b\nDo lane b.'];
+  const parallel = fakeBackend({lead, a: ['A done.\n\n@collector\nLane a.'], b: ['B done.\n\n@collector\nLane b.']}, {delayMs: 150});
+  const result = await runWorld(makeWorld('fanout'), 'Go', parallel.adapter);
+  assert.equal(result.code, 0, result.text);
+  assert.equal(parallel.stats().maxActive, 2);
+  assert.deepEqual(result.order.slice(-1), ['collector']);
+
+  // Two workflow nodes served by one agent: the router batches both turns, the runner serializes them.
+  const shared = makeWorld('fanout', world => { world.workflow.nodes.b.agent = 'a'; });
+  const serial = fakeBackend({lead, a: ['Lane done.\n\n@collector\nDone.']}, {delayMs: 150});
+  const sharedResult = await runWorld(shared, 'Go', serial.adapter);
+  assert.equal(sharedResult.code, 0, sharedResult.text);
+  assert.equal(serial.calls.filter(call => call.agent === 'a').length, 2);
+  assert.equal(serial.stats().sameAgentOverlap, false);
+});
+
+test('a backend failure exits 1 and the next run finishes the saved turn first (serial world)', async () => {
+  const dir = makeWorld('debate');
+  const fake = fakeBackend({...debate, con: [new BackendError('RATE_LIMITED'), ...debate.con]});
+  const failed = await runWorld(dir, 'Question one', fake.adapter);
+  assert.equal(failed.code, 1);
+  assert.match(failed.text, /RATE_LIMITED/);
+  assert.equal(inflight(dir).length, 1);
+  const next = await runWorld(dir, 'Question two', fake.adapter);
+  assert.equal(next.code, 0, next.text);
+  assert.deepEqual(next.order, ['con', 'judge', 'pro', 'con', 'judge']);
+  assert.deepEqual(inflight(dir), []);
+});
+
+test('a backend failure in a parallel world is recovered on the next run', async () => {
+  const dir = makeWorld('fanout');
+  const lead = ['Split.\n\n@a\nDo lane a.\n\n@b\nDo lane b.'];
+  const fake = fakeBackend({lead, a: ['A done.\n\n@collector\nLane a.'], b: [new BackendError('TIMEOUT'), 'B done.\n\n@collector\nLane b.']});
+  const failed = await runWorld(dir, 'Go', fake.adapter);
+  assert.equal(failed.code, 1);
+  const next = await runWorld(dir, 'Again', fake.adapter);
+  assert.equal(next.code, 0, next.text);
+  assert.deepEqual(next.order.slice(0, 2), ['b', 'collector']);
+  assert.deepEqual(inflight(dir), []);
+});
+
+test('a saved answer is completed on recovery without a new backend call', async () => {
+  const dir = makeWorld('debate'), fake = fakeBackend(debate);
+  let failOnce = true;
+  const flaky = (router: any) => ({...router, completeTurn: (...args: any[]) => {
+    if (failOnce && fake.calls.at(-1)?.agent === 'con') { failOnce = false; return Promise.reject(new Error('router failed: disk full')); }
+    return router.completeTurn(...args);
+  }});
+  const failed = await runWorld(dir, 'Question', fake.adapter, flaky);
+  assert.equal(failed.code, 1);
+  const conCalls = fake.calls.filter(call => call.agent === 'con').length;
+  const next = await runWorld(dir, 'Next question', fake.adapter);
+  assert.equal(next.code, 0, next.text);
+  assert.match(next.text, /completing the saved answer of @con/);
+  assert.equal(fake.calls.filter(call => call.agent === 'con').length, conCalls + 1); // only the new question's turn
+});
+
+test('a stale saved turn is dropped with a notice and the run proceeds', async () => {
+  const dir = makeWorld('debate');
+  const fake = fakeBackend({...debate, con: [new BackendError('TIMEOUT'), ...debate.con]});
+  assert.equal((await runWorld(dir, 'Question', fake.adapter)).code, 1);
+  await createRouterClient(dir, loadConfig(dir).router).reset(); // an outside raw reset
+  const next = await runWorld(dir, 'Fresh question', fake.adapter);
+  assert.equal(next.code, 0, next.text);
+  assert.match(next.text, /dropping saved turn turn_0002 of @con/);
+});
+
+test('a router failure exits 1 and says the message was not sent', async () => {
+  const dir = makeWorld('debate', (_world, config) => { config.router = path.join(repo, 'test/fixtures/failing-router.js'); });
+  const result = await runWorld(dir, 'Question', fakeBackend(debate).adapter);
+  assert.equal(result.code, 1);
+  assert.match(result.text, /router failed: state file corrupt.*not sent/);
+});
+
+test('every world agent must be configured; display names map to ids', async () => {
+  const missing = makeWorld('debate', (_world, config) => { delete config.agents.judge; });
+  assert.throws(() => loadConfig(missing), ConfigError);
+  const named = makeWorld('debate', world => { world.agents.pro.name = 'Advocate'; });
+  const result = await runWorld(named, 'Question', fakeBackend(debate).adapter);
+  assert.equal(result.code, 0, result.text);
+  assert.ok(sessionsOf(named).pro);
+});
+
+test('a lost session restarts with full context and a notice', async () => {
+  const dir = makeWorld('debate'), lost = new Set<string>(), fake = fakeBackend(debate, {lost});
+  await runWorld(dir, 'Question one', fake.adapter);
+  lost.add(sessionsOf(dir).pro.sessionId);
+  const next = await runWorld(dir, 'Question two', fake.adapter);
+  assert.equal(next.code, 0, next.text);
+  assert.match(next.text, /@pro lost its earlier memory/);
+  assert.notEqual(sessionsOf(dir).pro.sessionId, [...lost][0]);
+  assert.ok(fake.calls.filter(call => call.agent === 'pro').at(-1)!.text.includes('Conversation so far'));
+});
+
+test('a changed system prompt starts a new session with a notice', async () => {
+  const dir = makeWorld('debate'), fake = fakeBackend(debate);
+  await runWorld(dir, 'Question one', fake.adapter);
+  const old = sessionsOf(dir).pro.sessionId;
+  const prompt = path.join(dir, '.agent-world/prompts/pro.md');
+  writeFileSync(prompt, readFileSync(prompt, 'utf8') + '\nBe brief.\n');
+  const next = await runWorld(dir, 'Question two', fake.adapter);
+  assert.match(next.text, /@pro system prompt changed/);
+  assert.notEqual(sessionsOf(dir).pro.sessionId, old);
+});
+
+test('the run lock refuses a second run and replaces a dead holder', () => {
+  const state = openState(makeWorld('debate'));
+  const release = state.acquireLock();
+  assert.throws(() => state.acquireLock(), LockError);
+  release();
+  writeFileSync(path.join(state.workdir, '../lock'), '999999');
+  state.acquireLock()();
+});
+
+test('llm-router --reset clears saved turns and keeps sessions', async () => {
+  const dir = makeWorld('debate');
+  const fake = fakeBackend({...debate, con: [new BackendError('TIMEOUT')]});
+  assert.equal((await runWorld(dir, 'Question', fake.adapter)).code, 1);
+  const sessions = sessionsOf(dir);
+  const out = spawnSync(process.execPath, [path.join(repo, 'src/cli.ts'), '--world', dir, '--reset'], {encoding: 'utf8'});
+  assert.equal(out.status, 0, out.stderr);
+  assert.deepEqual(inflight(dir), []);
+  assert.deepEqual(sessionsOf(dir), sessions);
+  const routerState = execFileSync(process.execPath, [loadConfig(dir).router, 'state'], {cwd: dir, encoding: 'utf8'});
+  assert.equal(JSON.parse(routerState).pendingTurns.length, 0);
+});

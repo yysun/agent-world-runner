@@ -1,0 +1,4 @@
+.llm-router/
+node_modules/
+examples/*/.agent-world/agent-world-state.json
+examples/*/.agent-world/handoffs/
