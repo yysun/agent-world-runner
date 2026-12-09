@@ -59,9 +59,9 @@ user approved.
 - [ ] Every agent-cli turn runs with `--tool-permission read` and `--web-search false`, and the turn
       text follows `--`, so it is never read as a flag. agent-cli blocks writes and shell commands,
       and file reads stay inside the agent's workspace.
-  - Network access by agent-cli's `web_fetch` tool: **pending the user's decision** (see Blocking
-    questions).
-  - The docs say plainly that agent-cli agents have tools and are not text-only.
+  - agent-cli's `web_fetch` tool stays on and can GET any URL, including localhost and LAN hosts.
+    The user accepted this on 2026-12-09 ("Accept and document").
+  - The docs say plainly that agent-cli agents have tools, can fetch URLs, and are not text-only.
 - [ ] A turn text too large to pass as one argument (over 100 000 bytes) fails before agent-cli
       starts with `TURN_TOO_LARGE`, and the session is kept.
 - [ ] A failed run, a timeout, an interrupt and an output limit behave like the other CLIs: a
@@ -105,11 +105,8 @@ user approved.
 
 ## Blocking questions
 
-- **`web_fetch`.** `--tool-permission read` does not block agent-cli's built-in `web_fetch`.
-  agent-cli enables every llm-runtime built-in, and has no flag to turn it off. A model can
-  therefore GET any URL, including localhost and LAN hosts, during a turn, and conversation text
-  can leave in that URL. The user approved read-only tools as described earlier. That description
-  did not include network access, so the user decides:
-  - accept it and document it;
-  - or have agent-cli first gain an option that turns built-in tools off (llm-runtime already
-    supports choosing them).
+None.
+- 2026-12-09: the user accepted agent-cli's `web_fetch` (arbitrary GETs, no agent-cli flag to turn
+  it off) with "Accept and document".
+- The alternative, an agent-cli option that turns built-in tools off before this story, was
+  declined.

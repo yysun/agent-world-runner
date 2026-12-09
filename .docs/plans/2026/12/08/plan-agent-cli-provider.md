@@ -53,8 +53,8 @@ Story Git base: `50ec74f` (end of story lighter-sessions).
 - **Tools exist.**
   - File reads are confined to the workspace: `resolveReadableScopedPath` checks paths against the
     workspace plus `<ws>/.agent-world/skills`, with global skills off.
-  - `web_fetch` is enabled and not blocked by `read` (AR B1). The outcome is pending the user's
-    decision, recorded in the REQ.
+  - `web_fetch` is enabled and not blocked by `read` (AR B1). The user accepted it on 2026-12-09,
+    and the docs state it.
 - **History cost:** agent-cli resends the whole chat every turn and has no compaction. Cost grows
   with chat length, and an oversized chat fails until its `sessions.json` entry is removed. The
   docs state this.
@@ -117,8 +117,10 @@ Story Git base: `50ec74f` (end of story lighter-sessions).
 
 - [ ] `.docs/llm-router.md`:
   - Configuration: `agent-cli`, the `model` form and `AGENT_CLI_BIN`.
-  - Backends: the agent-cli entry, with its workspace, flags, the variables it gets, read-only
-    tools and its cost.
+  - Backends: the agent-cli entry, with:
+    - its workspace, flags and the variables it gets;
+    - read-only tools, plus `web_fetch`, which can GET any URL;
+    - its cost.
   - Fix the "never reach them" key sentence and the text-only sentence.
   - State the prompt-edit rule per backend.
   - State the history cost, the oversized-chat recovery and process-list visibility.
@@ -127,8 +129,8 @@ Story Git base: `50ec74f` (end of story lighter-sessions).
 ## AR results
 
 - Round 1 blocked:
-  - **B1:** `web_fetch` is open to any URL under `read`. The text is corrected; the decision is the
-    user's.
+  - **B1:** `web_fetch` is open to any URL under `read`. The text is corrected, and the user chose
+    "Accept and document".
   - **B2:** `google` alone fails every turn. Fixed: only `openai` may omit a model.
 - Round 1 suggestions adopted:
   - `--` before the text; `TURN_TOO_LARGE`; `AGENT_CLI_GLOBAL_SKILLS=false`;
