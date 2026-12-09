@@ -1,13 +1,15 @@
-// Adapter tests with fake `claude` / `codex` executables.
+// Adapter tests with fake `claude` / `codex` / `agent-cli` executables.
 // The fakes replay the shapes recorded by the Phase 1 probe (Claude Code 2.1.332, codex-cli 0.174.0).
 import assert from 'node:assert/strict';
-import {chmodSync, existsSync, mkdtempSync, writeFileSync} from 'node:fs';
+import {chmodSync, existsSync, mkdtempSync, readFileSync, realpathSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import path from 'node:path';
 import {test} from 'node:test';
 import {createClaudeAdapter} from '../src/adapters/claude.ts';
 import {createCodexAdapter} from '../src/adapters/codex.ts';
+import {createAgentCliAdapter} from '../src/adapters/agent-cli.ts';
 import {BackendError, SessionLost} from '../src/adapters/common.ts';
+import {agentCliCalls, fakeAgentCliBin} from './helpers.ts';
 
 const folder = () => mkdtempSync(path.join(tmpdir(), 'llm-router-adapter-'));
 function fakeBin(dir: string, name: string, body: string) {
@@ -16,7 +18,7 @@ function fakeBin(dir: string, name: string, body: string) {
   chmodSync(file, 0o755);
   return file;
 }
-const input = (extra: object = {}) => ({systemPrompt: 'You are @pro.', text: 'hello', agent: {provider: 'claude' as const}, timeoutMs: 10000, ...extra});
+const input = (extra: object = {}) => ({id: 'pro', systemPrompt: 'You are @pro.', text: 'hello', agent: {provider: 'claude' as const}, timeoutMs: 10000, ...extra});
 
 function claudeFake(mode: 'ok' | 'api' | 'tools' | 'lost' | 'crash') {
   const dir = folder(), marker = path.join(dir, 'generated');
@@ -102,3 +104,66 @@ test('codex: a tool item fails the turn', async () => {
   await assert.rejects(codexFake('tool').send(input()), /UNEXPECTED_TOOL/);
 });
 
+
+// agent-cli: real adapter, fake binary (see fakeAgentCliBin for the probe-recorded shapes).
+function agentCli(mode?: Parameters<typeof fakeAgentCliBin>[0], env: NodeJS.ProcessEnv = {}) {
+  const bin = fakeAgentCliBin(mode, 'hi from agent-cli'), dir = folder();
+  const adapter = createAgentCliAdapter({dir, env: {...process.env, AGENT_CLI_BIN: bin, GOOGLE_API_KEY: 'g-test', OPENAI_API_KEY: 'must-not-leak',
+    ANTHROPIC_API_KEY: 'must-not-leak', AGENT_CLI_MODEL: 'planted', ...env}});
+  return {adapter, bin, dir};
+}
+const cliInput = (extra: object = {}) => ({id: 'pro', systemPrompt: 'You are @pro.', text: 'Workflow node: debate', timeoutMs: 10000,
+  agent: {provider: 'agent-cli' as const, model: 'google/vendor/model-1'}, ...extra});
+
+test('agent-cli: a new chat saves its chat_id, a resume passes --chat-id, with read-only flags and one key', async () => {
+  const {adapter, bin, dir} = agentCli();
+  const first = await adapter.send(cliInput());
+  assert.equal(first.text, 'hi from agent-cli');
+  assert.equal(first.model, 'google/vendor/model-1');
+  assert.match(first.sessionId, /^chat-/);
+  await adapter.send(cliInput({sessionId: first.sessionId, systemPrompt: 'You are @pro. Edited.'}));
+  const [one, two] = agentCliCalls(bin), workspace = path.join(dir, 'pro');
+  assert.deepEqual(one.args, ['--workspace', workspace, '--stream-off', '--tool-permission', 'read', '--web-search', 'false',
+    '--provider', 'google', '--model', 'vendor/model-1', '--new-chat', '--', 'Workflow node: debate']);
+  assert.deepEqual(two.args.slice(-4), ['--chat-id', first.sessionId, '--', 'Workflow node: debate']);
+  assert.equal(realpathSync(one.cwd), realpathSync(workspace));
+  assert.deepEqual(one.env, ['AGENT_CLI_GLOBAL_SKILLS', 'GOOGLE_API_KEY'], 'only the selected key; no planted AGENT_CLI_* value');
+  assert.equal(one.skills, 'false');
+  assert.equal(one.agentsMd, 'You are @pro.');
+  assert.equal(two.agentsMd, 'You are @pro. Edited.', 'AGENTS.md holds the current prompt');
+});
+
+test('agent-cli: no model uses the openai default and needs OPENAI_API_KEY', async () => {
+  const {adapter, bin} = agentCli('ok', {OPENAI_API_KEY: 'o-test'});
+  const reply = await adapter.send(cliInput({agent: {provider: 'agent-cli'}}));
+  assert.equal(reply.model, 'openai');
+  const [call] = agentCliCalls(bin);
+  assert.ok(!call.args.includes('--provider') && !call.args.includes('--model'));
+  assert.deepEqual(call.env, ['AGENT_CLI_GLOBAL_SKILLS', 'OPENAI_API_KEY']);
+});
+
+test('agent-cli: a missing key or an oversized turn fails before anything is spawned', async () => {
+  const missing = agentCli('ok', {GOOGLE_API_KEY: ''});
+  await assert.rejects(missing.adapter.send(cliInput()), (error: Error) => error instanceof BackendError && error.message === 'AGENT_CLI_KEY_MISSING: GOOGLE_API_KEY');
+  assert.deepEqual(agentCliCalls(missing.bin), []);
+  const large = agentCli();
+  await assert.rejects(large.adapter.send(cliInput({text: 'x'.repeat(100001)})), /TURN_TOO_LARGE/);
+  assert.deepEqual(agentCliCalls(large.bin), []);
+});
+
+test('agent-cli: an unknown chat is SessionLost; other failures are backend errors', async () => {
+  await assert.rejects(agentCli().adapter.send(cliInput({sessionId: 'gone'})), SessionLost);
+  for (const sessionId of ['gone', undefined]) {
+    await assert.rejects(agentCli('crash').adapter.send(cliInput({sessionId})), (error: Error) => error instanceof BackendError && error.message === 'GENERATION_FAILED');
+  }
+  await assert.rejects(agentCli('noid').adapter.send(cliInput()), /INVALID_PROTOCOL/);
+  await assert.rejects(agentCli('empty').adapter.send(cliInput()), /EMPTY_OUTPUT/);
+});
+
+test('agent-cli: a timeout kills the process', async () => {
+  const {adapter, bin} = agentCli('hang');
+  await assert.rejects(adapter.send(cliInput({timeoutMs: 1500})), /TIMEOUT/);
+  const pid = Number(readFileSync(path.join(path.dirname(bin), 'hang.pid'), 'utf8'));
+  await new Promise(resolve => setTimeout(resolve, 100));
+  assert.throws(() => process.kill(pid, 0));
+});

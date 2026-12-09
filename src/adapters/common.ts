@@ -1,9 +1,10 @@
-// Shared adapter contract and isolated CLI process handling for the subscription backends.
-// CLIs get an allowlisted environment so API keys never reach them and billing stays on subscriptions.
+// Shared adapter contract and isolated CLI process handling for the backends.
+// CLIs get an allowlisted environment, so API keys reach only the backend given one explicitly (agent-cli)
+// and Claude Code and Codex stay on subscriptions.
 import {spawn, type ChildProcess} from 'node:child_process';
 import type {AgentConfig} from '../config.ts';
 
-export type SendInput = {sessionId?: string; systemPrompt: string; text: string; agent: AgentConfig; timeoutMs: number; signal?: AbortSignal};
+export type SendInput = {id: string; sessionId?: string; systemPrompt: string; text: string; agent: AgentConfig; timeoutMs: number; signal?: AbortSignal};
 export type SendOutput = {sessionId: string; text: string; model: string};
 export type Adapter = {send(input: SendInput): Promise<SendOutput>};
 

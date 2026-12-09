@@ -2,7 +2,7 @@
 
 REQ: [req-agent-cli-provider](../../../reqs/2026/12/08/req-agent-cli-provider.md)
 
-Story Git base: `50ec74f` (end of story lighter-sessions).
+Story Git base: `50ec74f` (end of story lighter-sessions); story docs start at `2148009`.
 
 ## Decisions
 
@@ -125,6 +125,31 @@ Story Git base: `50ec74f` (end of story lighter-sessions).
   - State the prompt-edit rule per backend.
   - State the history cost, the oversized-chat recovery and process-list visibility.
 - [ ] `README.md` requirements; a one-line note on `req-lighter-sessions.md`'s provider list.
+
+## Probe 1a result (2026-12-09, agent-cli 0.1.0, google/gemini-2.5-flash)
+
+Blocked on billing. Every generation call returned Google `402 Payment Required`, because the
+prepayment credits on the user's key are used up. No other provider key is in the environment.
+
+Confirmed live:
+- `chat_id=<id>` (for example `20261209T083309Z-57ebfb7e`) is the first stderr line, printed
+  even when the turn then fails.
+- A failed turn exits 1 with empty stdout.
+- A missing chat exits 1 with `Missing chat session file: <ws>/.agent-world/chats/<id>/messages.jsonl`.
+- The workspace gets `.agent-world/{chats,skills}` and `.env.example`, and nothing outside it.
+
+Not confirmed live:
+- stdout of a successful turn;
+- recall across turns;
+- whether a prompt edit applies;
+- whether tools were used.
+
+Decision: build on the source reading for these (AR round 1 confirmed that stdout is only
+`assistantText`). The adapter is reversible. The unconfirmed points stay open for ET and VR until
+the user provides a working key.
+
+The adapter must save no session when a `--new-chat` turn fails: `chat_id` is printed before the
+failure.
 
 ## AR results
 

@@ -95,6 +95,6 @@ export function init(type: string | undefined, dir: string, env: NodeJS.ProcessE
 
   console.log(`created world "${id}" (${type}):\n${written.map(file => `  ${file}`).join('\n')}`);
   if (!router) console.log('notice: agent-world-skill\'s router was not found; set "router" in llm-router.json or AGENT_WORLD_ROUTER to agent-world-router.js');
-  console.log(`next: edit providers in llm-router.json (claude or codex, optionally a model), then\n  llm-router chat --world ${path.relative(process.cwd(), target) || '.'}`);
+  console.log(`next: edit providers in llm-router.json (claude, codex or agent-cli, optionally a model), then\n  llm-router chat --world ${path.relative(process.cwd(), target) || '.'}`);
   return 0;
 }

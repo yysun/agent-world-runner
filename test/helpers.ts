@@ -1,6 +1,6 @@
 // Test helpers: temp copies of fixture worlds wired to the real agent-world-skill router, and
 // scripted fake backends that identify the agent from its system prompt ("You are @<id>").
-import {chmodSync, cpSync, mkdtempSync, readFileSync, writeFileSync} from 'node:fs';
+import {chmodSync, cpSync, existsSync, mkdtempSync, readFileSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
@@ -64,7 +64,7 @@ export function fakeBackend(replies: Record<string, Reply[]>, options: {lost?: S
   return {adapter, calls, stats: () => ({maxActive, sameAgentOverlap})};
 }
 
-export async function runWorld(dir: string, message: string | undefined, adapter: Adapter, wrapRouter?: (router: any) => any, signal?: AbortSignal) {
+export async function runWorld(dir: string, message: string | undefined, adapter: Adapter, wrapRouter?: (router: any) => any, signal?: AbortSignal, extra: Record<string, Adapter> = {}) {
   const config = loadConfig(dir), state = openState(dir);
   const lines: string[] = [], order: string[] = [];
   const output: Output = {
@@ -74,7 +74,7 @@ export async function runWorld(dir: string, message: string | undefined, adapter
   };
   const base = createRouterClient(dir, config.router);
   const router = wrapRouter ? wrapRouter(base) : base;
-  const code = await run({config, state, router, output, message, signal, adapters: {claude: adapter, codex: adapter}});
+  const code = await run({config, state, router, output, message, signal, adapters: {claude: adapter, codex: adapter, 'agent-cli': adapter, ...extra}});
   return {code, lines, order, text: lines.join('\n'), state};
 }
 
@@ -105,3 +105,40 @@ process.stdin.on('data', chunk => { input += chunk; }); process.stdin.on('end', 
   chmodSync(file, 0o755);
   return file;
 }
+
+// A fake `agent-cli` with the shapes recorded by probe 1a (agent-cli 0.1.0): `chat_id=<id>` on stderr for
+// --new-chat, the reply alone on stdout, `Missing chat session file: …` with exit 1 for an unknown chat.
+// It keeps chats under <workspace>/.agent-world/chats/<id>/messages.jsonl and logs each call to
+// <dir>/calls.jsonl (args, cwd, key-like variable names, AGENTS.md).
+export function fakeAgentCliBin(mode: 'ok' | 'crash' | 'noid' | 'empty' | 'hang' = 'ok', reply = 'agent-cli reply'): string {
+  const dir = mkdtempSync(path.join(tmpdir(), 'llm-router-fakeagentcli-')), file = path.join(dir, 'agent-cli');
+  writeFileSync(file, `#!/usr/bin/env node
+const fs = require('fs'), path = require('path'), args = process.argv.slice(2), at = name => args[args.indexOf(name) + 1];
+const mode = ${JSON.stringify(mode)}, ws = at('--workspace'), text = args.slice(args.indexOf('--') + 1).join(' '), chats = path.join(ws, '.agent-world/chats');
+fs.appendFileSync(__dirname + '/calls.jsonl', JSON.stringify({args, cwd: process.cwd(), env: Object.keys(process.env).filter(k => /KEY|AGENT_CLI/.test(k)).sort(),
+  skills: process.env.AGENT_CLI_GLOBAL_SKILLS, agentsMd: fs.readFileSync(path.join(ws, 'AGENTS.md'), 'utf8')}) + '\\n');
+if (mode === 'crash') { console.error('Agent CLI starting in ' + ws); process.exit(1); }
+let id;
+if (args.includes('--chat-id')) {
+  id = at('--chat-id');
+  const file = path.join(chats, id, 'messages.jsonl');
+  if (!fs.existsSync(file)) { console.error('Agent CLI starting in ' + ws); console.error('Missing chat session file: ' + file); process.exit(1); }
+} else {
+  id = 'chat-' + Date.now() + '-' + process.pid;
+  fs.mkdirSync(path.join(chats, id), {recursive: true});
+  fs.writeFileSync(path.join(chats, id, 'messages.jsonl'), '');
+  if (mode !== 'noid') console.error('chat_id=' + id);
+}
+console.error('Agent CLI starting in ' + ws);
+if (mode === 'hang') { fs.writeFileSync(__dirname + '/hang.pid', String(process.pid)); setInterval(() => {}, 1000); return; }
+fs.appendFileSync(path.join(chats, id, 'messages.jsonl'), JSON.stringify({role: 'user', content: text}) + '\\n');
+process.stdout.write(mode === 'empty' ? '\\n' : ${JSON.stringify(reply)} + '\\n');
+`);
+  chmodSync(file, 0o755);
+  return file;
+}
+
+export const agentCliCalls = (bin: string) => {
+  const file = path.join(path.dirname(bin), 'calls.jsonl');
+  return existsSync(file) ? readFileSync(file, 'utf8').trim().split('\n').map(line => JSON.parse(line)) : [];
+};

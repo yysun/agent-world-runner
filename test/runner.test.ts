@@ -1,14 +1,15 @@
 // Runner integration tests: the real agent-world-skill router, fixture worlds and scripted fake backends.
 import assert from 'node:assert/strict';
 import {execFileSync, spawnSync} from 'node:child_process';
-import {mkdirSync, readFileSync, readdirSync, writeFileSync} from 'node:fs';
+import {existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync} from 'node:fs';
 import path from 'node:path';
 import {test} from 'node:test';
 import {BackendError} from '../src/adapters/common.ts';
 import {ConfigError, loadConfig} from '../src/config.ts';
 import {createRouterClient} from '../src/router-client.ts';
 import {LockError, openState} from '../src/state.ts';
-import {fakeBackend, makeWorld, repo, runWorld, sessionsOf} from './helpers.ts';
+import {createAgentCliAdapter} from '../src/adapters/agent-cli.ts';
+import {agentCliCalls, fakeAgentCliBin, fakeBackend, makeWorld, repo, runWorld, sessionsOf} from './helpers.ts';
 
 const debate = {
   pro: ['Pro case.\n\n@con\nPlease respond.'],
@@ -234,7 +235,43 @@ test('sessions.json from the previous version is reused and rewritten with only 
 
 test('an ollama agent is refused before anything runs, naming the agent', () => {
   const dir = makeWorld('debate', (_world, config) => { config.agents.judge = {provider: 'ollama', model: 'm'}; });
-  assert.throws(() => loadConfig(dir), /agent "judge": provider "ollama" is no longer supported; use claude or codex/);
+  assert.throws(() => loadConfig(dir), /agent "judge": provider "ollama" is no longer supported; use claude, codex, agent-cli/);
+});
+
+test('agent-cli config: model and id forms', () => {
+  const load = (judge: object, id = 'judge') => loadConfig(makeWorld('debate', (world, config) => {
+    if (id !== 'judge') { world.agents[id] = world.agents.judge; delete world.agents.judge; delete config.agents.judge; }
+    config.agents[id] = {provider: 'agent-cli', ...judge};
+  }));
+  for (const ok of [{model: 'google/gemini-x'}, {model: 'Google/gemini-x'}, {model: 'openai'}, {}, {model: 'anthropic/a/b'}]) assert.doesNotThrow(() => load(ok), JSON.stringify(ok));
+  assert.throws(() => load({model: 'google'}), /agent "judge": agent-cli model needs a model name, like google\/<model>/);
+  assert.throws(() => load({model: 'google/'}), /needs a model name/);
+  assert.throws(() => load({model: 'openai/'}), /needs a model name/);
+  assert.throws(() => load({model: 'xai/grok'}), /agent "judge": agent-cli model must start with openai, anthropic, google/);
+  assert.throws(() => load({model: 'google/x'}, 'a.b'), /agent "a.b": an agent-cli agent id may use only letters, digits, - and _/);
+});
+
+test('an agent-cli agent resumes its chat across messages through the real adapter', async () => {
+  const dir = makeWorld('debate', (_world, config) => { config.agents.judge = {provider: 'agent-cli', model: 'google/g-1'}; });
+  const bin = fakeAgentCliBin('ok', debate.judge[0]), fake = fakeBackend(debate);
+  const extra = {'agent-cli': createAgentCliAdapter({dir: path.join(dir, '.llm-router/agent-cli'), env: {...process.env, AGENT_CLI_BIN: bin, GOOGLE_API_KEY: 'g-test'}})};
+  const first = await runWorld(dir, 'First question', fake.adapter, undefined, undefined, extra);
+  assert.equal(first.code, 0, first.text);
+  assert.match(first.text, /working: @judge \(agent-cli\/google\/g-1\)/);
+  assert.match(first.text, /final: Verdict text/);
+  const chatId = sessionsOf(dir).judge.sessionId;
+  assert.deepEqual(sessionsOf(dir).judge, {provider: 'agent-cli', sessionId: chatId});
+  const second = await runWorld(dir, 'Second question', fake.adapter, undefined, undefined, extra);
+  assert.equal(second.code, 0, second.text);
+  assert.equal(sessionsOf(dir).judge.sessionId, chatId);
+  const calls = agentCliCalls(bin), workspace = path.join(dir, '.llm-router/agent-cli/judge');
+  assert.equal(calls.length, 2);
+  assert.ok(calls[1].args.includes('--chat-id') && calls[1].args.includes(chatId));
+  assert.match(calls[0].agentsMd, /You are @judge/);
+  const turns = readFileSync(path.join(workspace, '.agent-world/chats', chatId, 'messages.jsonl'), 'utf8').trim().split('\n');
+  assert.equal(turns.length, 2, 'both turns are in the same chat');
+  assert.ok(!JSON.parse(turns[1]).content.includes('First question'), 'the resumed turn sends only new messages');
+  assert.equal(existsSync(path.join(dir, '.agent-world/chats')), false, 'agent-cli never uses the world folder');
 });
 
 test('the run lock refuses a second run and replaces a dead holder', () => {

@@ -1,6 +1,8 @@
 // Opens one world for one run: config, local state, run lock, router client and fresh backend adapters.
 // Shared by the command line and the HTTP server so both run worlds the same way. Adapters are created
 // per call so a failed login check is never cached across runs.
+import path from 'node:path';
+import {createAgentCliAdapter} from './adapters/agent-cli.ts';
 import {createClaudeAdapter} from './adapters/claude.ts';
 import {createCodexAdapter} from './adapters/codex.ts';
 import type {Adapter} from './adapters/common.ts';
@@ -13,6 +15,7 @@ export type AdapterFactory = (state: State) => Record<string, Adapter>;
 const realAdapters: AdapterFactory = state => ({
   claude: createClaudeAdapter({workdir: state.workdir}),
   codex: createCodexAdapter({workdir: state.workdir}),
+  'agent-cli': createAgentCliAdapter({dir: path.join(state.dir, 'agent-cli')}),
 });
 
 // How the command line and chat print a run: agent messages and the final answer on stdout; notices,

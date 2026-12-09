@@ -28,6 +28,7 @@ export function openState(world: string) {
   const inflightFile = (turnId: string) => path.join(inflightDir, `${turnId.replace(/[^\w.-]/g, '_')}.json`);
 
   return {
+    dir,
     workdir,
     acquireLock(): () => void {
       // Hard-link a file that already holds the pid, so the lock never exists empty.

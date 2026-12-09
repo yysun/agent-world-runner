@@ -3,12 +3,20 @@
 import {readFileSync} from 'node:fs';
 import path from 'node:path';
 
-export type Provider = 'claude' | 'codex';
+export type Provider = 'claude' | 'codex' | 'agent-cli';
 export type AgentConfig = {provider: Provider; model?: string};
 export type Config = {world: string; router: string; agents: Record<string, AgentConfig>; names: Record<string, string>};
 
 export class ConfigError extends Error {}
-const providers = ['claude', 'codex'];
+const providers = ['claude', 'codex', 'agent-cli'];
+
+// agent-cli's LLM providers and the key each needs. agent-cli has a default model only for openai.
+export const agentCliKeys: Record<string, string> = {openai: 'OPENAI_API_KEY', anthropic: 'ANTHROPIC_API_KEY', google: 'GOOGLE_API_KEY'};
+// `<provider>/<model>`, split on the first `/` (a model name may contain `/`); no model means openai's default.
+export function splitAgentCliModel(model = 'openai') {
+  const at = model.indexOf('/');
+  return at < 0 ? {provider: model.toLowerCase(), model: ''} : {provider: model.slice(0, at).toLowerCase(), model: model.slice(at + 1)};
+}
 
 function readJson(file: string): any {
   try { return JSON.parse(readFileSync(file, 'utf8')); }
@@ -26,9 +34,16 @@ export function loadConfig(world: string, env: NodeJS.ProcessEnv = process.env):
     if (typeof agent?.name === 'string') names[agent.name.toLowerCase()] = id;
     const entry = raw.agents?.[id];
     if (!entry) throw new ConfigError(`agent "${id}" in world.json has no entry in llm-router.json`);
-    if (entry.provider === 'ollama') throw new ConfigError(`agent "${id}": provider "ollama" is no longer supported; use claude or codex`);
+    if (entry.provider === 'ollama') throw new ConfigError(`agent "${id}": provider "ollama" is no longer supported; use ${providers.join(', ')}`);
     if (!providers.includes(entry.provider)) throw new ConfigError(`agent "${id}": provider must be one of ${providers.join(', ')}`);
     if (entry.model !== undefined && (typeof entry.model !== 'string' || !/^[\w.:/-]{1,100}$/.test(entry.model))) throw new ConfigError(`agent "${id}": invalid model`);
+    if (entry.provider === 'agent-cli') {
+      // The id names the agent's workspace folder.
+      if (!/^[A-Za-z0-9_-]+$/.test(id)) throw new ConfigError(`agent "${id}": an agent-cli agent id may use only letters, digits, - and _`);
+      const llm = splitAgentCliModel(entry.model);
+      if (!Object.hasOwn(agentCliKeys, llm.provider)) throw new ConfigError(`agent "${id}": agent-cli model must start with ${Object.keys(agentCliKeys).join(', ')}`);
+      if (!llm.model && (llm.provider !== 'openai' || entry.model?.includes('/'))) throw new ConfigError(`agent "${id}": agent-cli model needs a model name, like ${llm.provider}/<model>`);
+    }
     agents[id] = {provider: entry.provider, model: entry.model};
   }
   if (!Object.keys(agents).length) throw new ConfigError('world.json defines no agents');
