@@ -32,8 +32,8 @@ node /path/to/llm-router/src/cli.ts --reset
   There is no hand-off timer; each turn has the per-turn timeout below.
 - The command word is the first argument that is not an option or an option's value (`--world`,
   `--port` and `--dir` take values): `serve`, `chat`, `init` or `help` selects that command.
-  Anything else is a message. A one-word message close to a command (one letter away, or two for
-  words of five letters or more, from `serve`, `chat`, `init` or `reset`; for example `server`,
+  Anything else is a message. A one-word message close to a command (one letter away, or two when
+  both the word and the command have five letters or more, from `serve`, `chat`, `init` or `reset`; for example `server`,
   `chats`, `int`, `reset`), alone or followed only by options or a pattern id, is refused with a
   "did you mean" hint and never sent. Longer unquoted messages run (`llm-router what is a
   monorepo`); a message starting with a command word must be quoted (`llm-router "serve me a

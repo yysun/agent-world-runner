@@ -44,7 +44,8 @@ function distance(a: string, b: string): number {
   return row[b.length];
 }
 
-// One letter away, or two for words of five letters or more (so `test` is not taken for `reset`).
+// One letter away, or two when both the word and the command have five letters or more (so `test`
+// is not taken for `reset`).
 function nearMiss(word: string, rest: string[]): string | undefined {
   if (!/^[a-z-]+$/i.test(word) || !(rest.length === 0 || (rest.length === 1 && Object.hasOwn(patterns, rest[0])))) return undefined;
   return ['serve', 'chat', 'init', 'reset'].find(command => {

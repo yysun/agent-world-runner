@@ -28,7 +28,8 @@ patterns, proved by the skill's own eval script.
     `serve` stays, with no `server` alias.
   - Near-miss refusal: the word is letters and dashes only, within Levenshtein distance 1 of
     `serve`, `chat`, `init` or `reset`, or 2 when both the word and the command have five letters
-    or more (SS: distance 2 everywhere refused `test` and `what`), and nothing follows it except options or a pattern id.
+    or more (SS: distance 2 everywhere refused `test` and `chatty`; the user approved this narrower
+    rule during VR, 2026-12-08), and nothing follows it except options or a pattern id.
     `help` is an exact command only, left out of the near-miss set so `llm-router hello` still runs.
     A one-word message that is close to a command must have a second word or go through `chat`.
     Unquoted `help me …` prints usage. Then exit 1 with `unknown command "server"; did you mean "serve"?` (`--reset` for reset),
