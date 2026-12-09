@@ -24,51 +24,51 @@ Trying a world with llm-router takes two separate setups the user wants to skip:
 
 ### Chat
 
-- [ ] `llm-router chat [--world <dir>]` reads messages line by line and runs each one through the
+- [x] `llm-router chat [--world <dir>]` reads messages line by line and runs each one through the
       same run path as `llm-router "<message>"`: router, sessions, saved-turn recovery and host-action
       denial. Agent messages print as each agent finishes.
-- [ ] A follow-up message continues the same agent sessions; each agent receives only messages it
+- [x] A follow-up message continues the same agent sessions; each agent receives only messages it
       has not seen.
-- [ ] Ctrl-C during a run stops that run (unfinished turns are kept for the next message) and
+- [x] Ctrl-C during a run stops that run (unfinished turns are kept for the next message) and
       returns to the prompt; a second Ctrl-C while that run is still stopping exits at once (130).
       Ctrl-C on a partly typed line clears it. Ctrl-C or Ctrl-D at an empty prompt, or `/exit`,
       ends the chat with exit code 0 after releasing the world.
-- [ ] `/reset` does what `--reset` does (clears router run state and saved turns, keeps sessions);
+- [x] `/reset` does what `--reset` does (clears router run state and saved turns, keeps sessions);
       `/help` lists the commands. Any other line starting with `/` is refused with a hint and never
       sent to the world.
-- [ ] The world's run lock is held only while a message runs, so a `serve` or command-line run can
+- [x] The world's run lock is held only while a message runs, so a `serve` or command-line run can
       use the world between messages. A message sent while another process holds the lock is
       refused with a clear message, and the chat continues.
-- [ ] A blocked run, an error or a refused message leaves the chat running and prints the reason.
+- [x] A blocked run, an error or a refused message leaves the chat running and prints the reason.
       Piped input (not a terminal) runs every line in order and then exits with code 0. A world
       that fails to load is reported at startup with exit 1; extra words after `chat` are a usage
       error.
 
 ### Init
 
-- [ ] `llm-router init <pattern> [--dir <dir>]` accepts the ten canonical pattern ids (`broadcast`,
+- [x] `llm-router init <pattern> [--dir <dir>]` accepts the ten canonical pattern ids (`broadcast`,
       `free-mention`, `direct-handoff`, `multi-agent-fan-out`, `fan-in-collector`,
       `sequential-pipeline`, `intent-router`, `fsm-state-token`, `debate-ping-pong-loop`,
       `orchestrator-worker`). Without a valid pattern it lists them with one-line descriptions and
       exits 1.
-- [ ] It writes `.agent-world/world.json`, `.agent-world/prompts/<agent>.md` for every agent,
+- [x] It writes `.agent-world/world.json`, `.agent-world/prompts/<agent>.md` for every agent,
       `.agent-world/world.eval.md`, and `llm-router.json`. These follow agent-world-skill's init
       conventions for that pattern: agents, context scopes, `parallelDispatch`, prompt rules and stop
       token. One departure: prompts do not invite host actions, because llm-router denies them.
       At least one agent of every pattern ends the run with the stop token.
-- [ ] Every generated world passes agent-world-skill's schema validation and its deterministic eval
+- [x] Every generated world passes agent-world-skill's schema validation and its deterministic eval
       script, `agent-world-eval.js`, against the generated `world.eval.md`. The eval contract covers
       the pattern's required routing cases that the eval harness can express. The harness cannot
       complete parallel batch turns, so a join running after all its lanes is covered by
       llm-router tests instead, and the contract says so.
-- [ ] A plain message, with no `@mention`, typed into `llm-router chat` runs every generated pattern
+- [x] A plain message, with no `@mention`, typed into `llm-router chat` runs every generated pattern
       to `done` when each agent follows its prompt. The test uses scripted replies.
-- [ ] `llm-router.json` maps every agent to the `claude` provider. It points `router` at the
+- [x] `llm-router.json` maps every agent to the `claude` provider. It points `router` at the
       router found from `AGENT_WORLD_ROUTER` or a sibling `agent-world-skill` clone; if neither is
       found, it says so and tells the user how to set it.
-- [ ] `init` never overwrites. If `.agent-world/` or `llm-router.json` already exists, it writes
+- [x] `init` never overwrites. If `.agent-world/` or `llm-router.json` already exists, it writes
       nothing, names the existing path and exits 1.
-- [ ] `world.id` is the target folder's name in kebab-case (`world` if that is empty). The
+- [x] `world.id` is the target folder's name in kebab-case (`world` if that is empty). The
       generated world is listed by `llm-router serve` under that id.
 
 ### Command words
@@ -85,22 +85,23 @@ Trying a world with llm-router takes two separate setups the user wants to skip:
 
 ### Hand-off visibility (added at the user's request during AR)
 
-- [ ] When a run settles with no final answer, no block and no error, the user gets a notice in
+- [x] When a run settles with no final answer, no block and no error, the user gets a notice in
       the command line, chat and `serve`'s reply text. This happens when the router has nothing
       pending, for example because an agent's reply mentioned no one who could run. The notice is
-      `run ended without a final answer: the last reply, from @<agent>, started no further turn`.
+      `run ended without a final answer: the last reply, from @<agent>, started no further turn (or a join is waiting for a lane that never ran)`
+      (suffix adopted in AR round 3).
       The exit code stays 0.
-- [ ] The command line and chat print `… @<agent> (<provider>[/<model>]) is working` on stderr
+- [x] The command line and chat print `… @<agent> (<provider>[/<model>]) is working` on stderr
       when each turn starts, so a long wait shows who is busy. `serve` does not add it to replies.
-- [ ] The existing per-turn timeout (`LLM_ROUTER_TURN_TIMEOUT_MS`, default 10 minutes) stays as it
+- [x] The existing per-turn timeout (`LLM_ROUTER_TURN_TIMEOUT_MS`, default 10 minutes) stays as it
       is. A hung agent still ends its run with a `TIMEOUT` error, and the turn is kept for the next
       message. No timer is added for hand-offs: the router reports a missed hand-off at once.
 
 ### Live acceptance
 
-- [ ] `init` creates a world, and `llm-router chat` holds a two-message conversation with it on
+- [x] `init` creates a world, and `llm-router chat` holds a two-message conversation with it on
       real backends. The second message continues the first message's sessions.
-- [ ] A generated parallel pattern (`multi-agent-fan-out`) runs one plain message to `done` on real
+- [x] A generated parallel pattern (`multi-agent-fan-out`) runs one plain message to `done` on real
       backends.
 
 ## Constraints

@@ -30,7 +30,7 @@ function prompt(id: string, pattern: Pattern, type: string): string {
     : agent.handoff;
   return [
     `# @${id}`, '',
-    `You are @${id}, ${agent.role} in a ${type} workflow.`, '',
+    `You are @${id}, ${agent.role} in ${/^[aeiou]/.test(type) ? 'an' : 'a'} ${type} workflow.`, '',
     `Your task: ${agent.task}`, '',
     handoff, '',
     'Rules:',
