@@ -158,6 +158,11 @@ failure.
   up from 1017.
 - Docs: `.docs/llm-router.md`, `README.md`, and a superseded note on `req-lighter-sessions.md`.
 - Probe 1a stays partly blocked (see above). Its unconfirmed points move to ET.
+- Azure (user request, 2026-12-09, "Try azure OpenAI gpt-6-luna"): `azure/<deployment>` is accepted.
+  agent-cli needs `AZURE_OPENAI_API_KEY`, `AZURE_OPENAI_RESOURCE_NAME` and
+  `AZURE_OPENAI_DEPLOYMENT_NAME` (optional `AZURE_OPENAI_API_VERSION`); llm-router passes the first two
+  and the version, and sets the deployment from the model name so one environment serves several
+  deployments. `npm test` passes 89/89.
 
 ## CR results
 

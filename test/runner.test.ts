@@ -243,11 +243,12 @@ test('agent-cli config: model and id forms', () => {
     if (id !== 'judge') { world.agents[id] = world.agents.judge; delete world.agents.judge; delete config.agents.judge; }
     config.agents[id] = {provider: 'agent-cli', ...judge};
   }));
-  for (const ok of [{model: 'google/gemini-x'}, {model: 'Google/gemini-x'}, {model: 'openai'}, {}, {model: 'anthropic/a/b'}]) assert.doesNotThrow(() => load(ok), JSON.stringify(ok));
+  for (const ok of [{model: 'google/gemini-x'}, {model: 'Google/gemini-x'}, {model: 'openai'}, {}, {model: 'anthropic/a/b'}, {model: 'azure/gpt-6-luna'}]) assert.doesNotThrow(() => load(ok), JSON.stringify(ok));
   assert.throws(() => load({model: 'google'}), /agent "judge": agent-cli model needs a model name, like google\/<model>/);
   assert.throws(() => load({model: 'google/'}), /needs a model name/);
   assert.throws(() => load({model: 'openai/'}), /needs a model name/);
-  assert.throws(() => load({model: 'xai/grok'}), /agent "judge": agent-cli model must start with openai, anthropic, google/);
+  assert.throws(() => load({model: 'azure'}), /needs a model name, like azure\/<model>/);
+  assert.throws(() => load({model: 'xai/grok'}), /agent "judge": agent-cli model must start with openai, anthropic, google, azure/);
   assert.throws(() => load({model: 'google/x'}, 'a.b'), /agent "a.b": an agent-cli agent id may use only letters, digits, - and _/);
 });
 

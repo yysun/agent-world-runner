@@ -1,7 +1,7 @@
 // agent-cli backend: the user's own agent CLI, billed to an API key, in chats it keeps and resumes by id.
 // Each agent gets its own workspace (<world>/.llm-router/agent-cli/<id>/) so agent-cli never touches the
 // world's .agent-world/. Read-only tool permission blocks writes and shell commands; web_fetch stays on
-// (the user accepted that). Only the selected LLM provider's key is passed, and global skills are pinned
+// (the user accepted that). Only the selected LLM provider's variables are passed, and global skills are pinned
 // off so a workspace .env cannot turn them on.
 import {mkdirSync, writeFileSync} from 'node:fs';
 import path from 'node:path';
@@ -15,8 +15,14 @@ export function createAgentCliAdapter(options: {dir: string; env?: NodeJS.Proces
   const source = options.env || process.env, bin = source.AGENT_CLI_BIN || 'agent-cli';
   return {
     async send(input) {
-      const llm = splitAgentCliModel(input.agent.model), keyName = agentCliKeys[llm.provider];
-      if (!source[keyName]) throw new BackendError(`AGENT_CLI_KEY_MISSING: ${keyName}`);
+      const llm = splitAgentCliModel(input.agent.model), names = agentCliKeys[llm.provider];
+      const missing = names.find(name => !source[name]);
+      if (missing) throw new BackendError(`AGENT_CLI_KEY_MISSING: ${missing}`);
+      const keys: Record<string, string> = Object.fromEntries(names.map(name => [name, source[name]!]));
+      if (llm.provider === 'azure') {
+        keys.AZURE_OPENAI_DEPLOYMENT_NAME = llm.model;
+        if (source.AZURE_OPENAI_API_VERSION) keys.AZURE_OPENAI_API_VERSION = source.AZURE_OPENAI_API_VERSION;
+      }
       if (Buffer.byteLength(input.text) > maxTextBytes) throw new BackendError('TURN_TOO_LARGE');
       // A NUL byte cannot be passed in an argument (spawn would throw with the text in its message).
       if (input.text.includes('\0')) throw new BackendError('INVALID_TURN_TEXT');
@@ -27,7 +33,7 @@ export function createAgentCliAdapter(options: {dir: string; env?: NodeJS.Proces
       const args = ['--workspace', workspace, '--stream-off', '--tool-permission', 'read', '--web-search', 'false',
         ...(input.agent.model ? ['--provider', llm.provider] : []), ...(llm.model ? ['--model', llm.model] : []),
         ...(input.sessionId ? ['--chat-id', input.sessionId] : ['--new-chat']), '--', input.text];
-      const env = cliEnvironment(source, {[keyName]: source[keyName]!, AGENT_CLI_GLOBAL_SKILLS: 'false'});
+      const env = cliEnvironment(source, {...keys, AGENT_CLI_GLOBAL_SKILLS: 'false'});
       let failure: Error | undefined, stdout = '', stderr = '';
       const {child, closed} = startCli(bin, args, {cwd: workspace, env, timeoutMs: input.timeoutMs, signal: input.signal, onFail: error => { failure ??= error; }});
       child.stdout!.on('data', (chunk: Buffer) => { stdout += chunk.toString('utf8'); });

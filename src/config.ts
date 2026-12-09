@@ -10,8 +10,10 @@ export type Config = {world: string; router: string; agents: Record<string, Agen
 export class ConfigError extends Error {}
 const providers = ['claude', 'codex', 'agent-cli'];
 
-// agent-cli's LLM providers and the key each needs. agent-cli has a default model only for openai.
-export const agentCliKeys: Record<string, string> = {openai: 'OPENAI_API_KEY', anthropic: 'ANTHROPIC_API_KEY', google: 'GOOGLE_API_KEY'};
+// agent-cli's LLM providers and the variables each needs. agent-cli has a default model only for openai;
+// for azure the model name is the deployment name.
+export const agentCliKeys: Record<string, string[]> = {openai: ['OPENAI_API_KEY'], anthropic: ['ANTHROPIC_API_KEY'],
+  google: ['GOOGLE_API_KEY'], azure: ['AZURE_OPENAI_API_KEY', 'AZURE_OPENAI_RESOURCE_NAME']};
 // `<provider>/<model>`, split on the first `/` (a model name may contain `/`); no model means openai's default.
 export function splitAgentCliModel(model = 'openai') {
   const at = model.indexOf('/');

@@ -147,8 +147,9 @@ It refuses (exit 1, nothing written) when `.agent-world/` or `llm-router.json` a
   display names (`agents.<id>.name`) are mapped back to ids.
 - `provider` is `claude`, `codex` or `agent-cli`. `ollama` is refused (no longer supported).
 - `model` is optional (the CLI default). For `agent-cli` it is `<llm-provider>/<model>`, split on
-  the first `/`, with the LLM provider `openai`, `anthropic` or `google`.
+  the first `/`, with the LLM provider `openai`, `anthropic`, `google` or `azure`.
   - `openai` alone, or no `model`, uses agent-cli's default model.
+  - For `azure` the model is the Azure OpenAI deployment name, e.g. `azure/gpt-6-luna`.
   - An agent-cli agent's id may use only letters, digits, `-` and `_`, because it names the agent's
     workspace folder.
 - The `agent-cli` executable is `agent-cli` on PATH, or `AGENT_CLI_BIN`.
@@ -179,8 +180,10 @@ It refuses (exit 1, nothing written) when `.agent-world/` or `llm-router.json` a
     file reads stay inside the agent's workspace. Its `web_fetch` tool stays on and can GET any URL,
     localhost and LAN hosts included; agent-cli has no flag to turn it off.
 - CLIs get an allowlisted environment. Claude Code and Codex never receive `ANTHROPIC_API_KEY` /
-  `OPENAI_API_KEY`. agent-cli receives only its LLM provider's key (`OPENAI_API_KEY`,
-  `ANTHROPIC_API_KEY` or `GOOGLE_API_KEY`), plus `AGENT_CLI_GLOBAL_SKILLS=false`, which a workspace
+  `OPENAI_API_KEY`. agent-cli receives only its LLM provider's variables (`OPENAI_API_KEY`,
+  `ANTHROPIC_API_KEY`, `GOOGLE_API_KEY`, or for Azure `AZURE_OPENAI_API_KEY`,
+  `AZURE_OPENAI_RESOURCE_NAME`, `AZURE_OPENAI_API_VERSION` if set, and `AZURE_OPENAI_DEPLOYMENT_NAME`
+  set from the model), plus `AGENT_CLI_GLOBAL_SKILLS=false`, which a workspace
   `.env` cannot override. A missing key fails the turn with `AGENT_CLI_KEY_MISSING: <name>`.
 - Claude Code and Codex agents are text-only. For every agent, a `host_action` request is answered
   `denied` and the run continues; each denied retry is still a backend call, bounded only by the
