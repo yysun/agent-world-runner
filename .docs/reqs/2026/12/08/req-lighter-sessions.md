@@ -42,7 +42,7 @@ the router's context, not from a stored list.
   - the workflow step and the allowed next agents.
 
   The agent's own earlier messages are never resent to a continued session.
-- [ ] A changed model takes effect on the agent's next turn in the same session, for both
+- [x] A changed model takes effect on the agent's next turn in the same session, for both
       providers.
 - [x] A session keeps the system prompt it started with, for both providers.
   - Codex ignores new instructions on resume and on fork (probe 1a).
