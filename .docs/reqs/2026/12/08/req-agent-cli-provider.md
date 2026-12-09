@@ -25,7 +25,8 @@ user approved.
   - `openai` alone, or no `model`, uses agent-cli's default model.
   - The LLM providers accepted are `openai`, `anthropic`, `google`, `azure` and `ollama` (the last two
     added at the user's request on 2026-12-09); for `azure` the model is the Azure OpenAI deployment
-    name, and `ollama` needs no key (`OLLAMA_BASE_URL`, local by default).
+    name, and `ollama` needs no key (`OLLAMA_BASE_URL`, local by default). Azure turns run with
+    `--reasoning-effort none` (required by gpt-6-luna).
   - A config naming another provider, or any provider but `openai` without a model, is refused when
     it loads, with an error naming the agent.
 - [ ] The agent id of an agent-cli agent must be a single safe path segment (letters, digits, `-`,

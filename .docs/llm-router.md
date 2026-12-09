@@ -27,9 +27,10 @@ node /path/to/llm-router/src/cli.ts --reset
 - Agent messages print to stdout as `@<agent> (<provider>/<model>):`; the router's final content
   prints after `== done ==`. Notices and errors go to stderr, along with one
   `… @<agent> (<provider>/<model>) is working` line as each backend turn starts.
-- A run finishes when a reply carries the stop token, or (agent-world-skill router `fa46836` or
-  later) when a workflow's last step, one with no outgoing edges, replies with nothing else pending,
-  so a model that drops the token still finishes the run.
+- A run finishes when a reply carries the stop token, or (agent-world-skill router `eca0139` or
+  later) when a workflow's last step, one declared with no outgoing edges, replies while nothing
+  else in the run is pending or blocked and no other last step has replied, so a model that drops
+  the token still finishes the run. State-machine and free-mention worlds still need the token.
 - If a run settles without a final answer (a reply that is not from a last step mentioned no one,
   or a join is waiting for a lane that never ran), a notice says `run ended without a final answer` and names the agent
   of the last reply. Only the new message's own run counts: an earlier run finished during
@@ -155,8 +156,9 @@ It refuses (exit 1, nothing written) when `.agent-world/` or `llm-router.json` a
   - `openai` alone, or no `model`, uses agent-cli's default model.
   - For `azure` the model is the Azure OpenAI deployment name, e.g. `azure/gpt-6-luna`. Set
     `AZURE_OPENAI_API_VERSION` to a version your resource supports: agent-cli's fallback
-    (`2024-10-21-preview`) may be rejected. Azure turns run with `--reasoning-effort none`, because
-    Azure refuses tool definitions with a reasoning effort on chat completions.
+    (`2024-10-21-preview`) may be rejected. Azure turns run with `--reasoning-effort none`: gpt-6-luna
+    refuses tool definitions with any reasoning effort on chat completions. Only gpt-6-luna is
+    verified; a non-reasoning deployment may refuse the parameter.
   - For `ollama` no key is needed; `OLLAMA_BASE_URL` is passed, defaulting to
     `http://localhost:11434/v1`. The model must call tools reliably (agent-cli ends each turn with a
     `final_answer` tool call): `gemma4:e4b` worked, `llama3.2:3b` failed with `max_iterations`.
