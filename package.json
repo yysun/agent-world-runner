@@ -1,7 +1,7 @@
 {
   "name": "llm-router",
   "version": "0.1.0",
-  "description": "Run agent-world-skill workflows on Claude and ChatGPT subscriptions and Ollama, with per-agent sessions.",
+  "description": "Run agent-world-skill workflows on Claude and ChatGPT subscriptions, with per-agent backend sessions.",
   "type": "module",
   "private": true,
   "bin": {

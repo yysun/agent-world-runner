@@ -4,6 +4,8 @@ REQ: [req-lighter-sessions](../../../reqs/2026/12/08/req-lighter-sessions.md)
 
 Story Git base: `4ddf794` (end of story chat-and-init).
 
+Milestones: `2c42c10` implementation (phase 2): `npm test` 79/79, core 1017 lines (was 1059). A mutation that sends the whole context to continued sessions fails 3 tests, including the real-router host-action test.
+
 ## Decisions
 
 - **Session record:** `{provider, sessionId}` per agent in `sessions.json`.
@@ -67,7 +69,7 @@ Story Git base: `4ddf794` (end of story chat-and-init).
 
 ### 1a. Probe: prompt and model on resume
 
-- [ ] Live, in a scratch folder, through the real adapters:
+- [x] Live, in a scratch folder, through the real adapters:
   - Codex:
     - Start a thread with the instruction "Your codename is ALPHA. End every reply with ZULU."
     - Resume it with `developerInstructions` "Your codename is BRAVO." and a different `model`, then
@@ -98,20 +100,20 @@ Probe result (SS, 2026-12-08, codex-cli 0.174.0, 3 calls): **failed the pass rul
 
 ### 2. Lighter sessions and no Ollama
 
-- [ ] `src/state.ts`: short record, `loadSessions` keeps only `provider` and `sessionId`, and no
+- [x] `src/state.ts`: short record, `loadSessions` keeps only `provider` and `sessionId`, and no
       `ollamaDir`, `seenKey` or `hash`.
-- [ ] `src/prompt.ts`: the "after own last message" selection.
-- [ ] `src/runner.ts`: drop the prompt-hash and model checks and the seen merge; keep the provider
+- [x] `src/prompt.ts`: the "after own last message" selection.
+- [x] `src/runner.ts`: drop the prompt-hash and model checks and the seen merge; keep the provider
       check and lost-session handling.
-- [ ] `src/config.ts`, `src/run-world.ts`: no Ollama. Delete `src/adapters/ollama.ts`.
-- [ ] `src/init.ts` hint and the header comments in `src/cli.ts`, `src/state.ts`, `src/prompt.ts`
+- [x] `src/config.ts`, `src/run-world.ts`: no Ollama. Delete `src/adapters/ollama.ts`.
+- [x] `src/init.ts` hint and the header comments in `src/cli.ts`, `src/state.ts`, `src/prompt.ts`
       and `test/adapters.test.ts` without Ollama or seen keys (AR).
-- [ ] `test/helpers.ts` `makeWorld`: `cpSync` skips `.llm-router`, `agent-world-state.json` and
+- [x] `test/helpers.ts` `makeWorld`: `cpSync` skips `.llm-router`, `agent-world-state.json` and
       `handoffs`. The working copy of `examples/debate` holds a real local run's state, and that
       state must not leak into tests (AR).
-- [ ] `examples/debate/llm-router.json`: judge on `claude`. `test/fixtures/fanout/llm-router.json`:
+- [x] `examples/debate/llm-router.json`: judge on `claude`. `test/fixtures/fanout/llm-router.json`:
       `b` on `codex`.
-- [ ] Tests:
+- [x] Tests:
   - `test/prompt.test.ts`:
     - new session gets everything;
     - continued session gets the messages after its own last one, including the workflow step and
@@ -138,7 +140,7 @@ Probe result (SS, 2026-12-08, codex-cli 0.174.0, 3 calls): **failed the pass rul
 
 ### 3. Docs
 
-- [ ] `.docs/llm-router.md`:
+- [x] `.docs/llm-router.md`:
   - Configuration: no Ollama.
   - Backends: drop the Ollama entry. Codex gets the system prompt only when a thread starts, and
     resume carries the model.
@@ -147,8 +149,8 @@ Probe result (SS, 2026-12-08, codex-cli 0.174.0, 3 calls): **failed the pass rul
     between runs only, because a running run rewrites the file (AR round 2).
   - Recovery and state: no `ollama/`, short `sessions.json`.
   - The opening line and the tested versions.
-- [ ] `README.md` requirements without Ollama; `package.json` description.
-- [ ] One-line superseded notes on `req-llm-router-runner.md` for the three superseded criteria.
+- [x] `README.md` requirements without Ollama; `package.json` description.
+- [x] One-line superseded notes on `req-llm-router-runner.md` for the three superseded criteria.
 
 AR (independent, round 1): passed with no blocking flaws. Its suggestions are adopted above:
 - the caveat restated, adding agent scope with several nodes;

@@ -33,14 +33,16 @@ turn the router returns on the backend configured for that agent, and prints eac
       other login stops the turn with a clear error and no API-billed call.
 - [x] Codex agents run through `codex app-server` only with a ChatGPT login; any other login stops
       the turn with a clear error.
-- [x] Ollama agents run through Ollama's OpenAI-compatible chat endpoint.
+- [x] Ollama agents run through Ollama's OpenAI-compatible chat endpoint. (Superseded: Ollama removed by [req-lighter-sessions](req-lighter-sessions.md).)
 - [x] Agents run text-only: no shell, file, web, image, MCP or other tools on any backend.
 - [x] The first turn of an agent starts a backend session carrying the agent's system prompt; later
       turns of the same agent, including in later runs and later command invocations, continue the
       same session by its stored id. A changed provider, model or system prompt starts a new session.
+      (Superseded by [req-lighter-sessions](req-lighter-sessions.md): only a provider change does.)
 - [x] A continued session receives only the scoped-context messages it has not already received,
       always including the message that routed the turn, plus the workflow step and allowed next
-      agents; the agent's own earlier messages are not resent.
+      agents; the agent's own earlier messages are not resent. (Superseded by
+      [req-lighter-sessions](req-lighter-sessions.md): messages after the agent's own last one.)
 - [x] When a stored session no longer exists in its backend, the runner starts a new session for
       that agent, sends the full scoped context including the agent's own earlier messages, and
       prints a notice that the agent's earlier memory was lost. Other backend failures do not discard

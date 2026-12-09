@@ -2,10 +2,10 @@
 
 Runs an [agent-world-skill](../../agent-world-skill) world from the command line, or serves it to a
 chat UI as an OpenAI-compatible endpoint, with each agent on
-a Claude subscription (Claude Code CLI), a ChatGPT subscription (Codex CLI) or a local Ollama model.
+a Claude subscription (Claude Code CLI) or a ChatGPT subscription (Codex CLI).
 agent-world-skill's router decides who speaks next (workflow graph, `@mention` rules, fan-in,
-stop token, blocks); llm-router only executes the turns it returns and keeps each agent's memory in
-that agent's backend session.
+stop token, blocks); llm-router only executes the turns it returns. Each agent's history and memory
+live in its backend session; llm-router stores only which session that is.
 
 Tested against agent-world-skill commit `07a5415`, Claude Code 2.1.332, codex-cli 0.174.0, Node 22.23.
 
@@ -135,7 +135,7 @@ It refuses (exit 1, nothing written) when `.agent-world/` or `llm-router.json` a
   "agents": {
     "pro": {"provider": "claude", "model": "sonnet"},
     "con": {"provider": "codex"},
-    "judge": {"provider": "ollama", "model": "gemma4:e4b", "baseUrl": "http://localhost:11434/v1"}
+    "judge": {"provider": "claude"}
   }
 }
 ```
@@ -143,7 +143,8 @@ It refuses (exit 1, nothing written) when `.agent-world/` or `llm-router.json` a
 - `router` is resolved from the world folder; `AGENT_WORLD_ROUTER` is used when it is absent.
 - Every agent in `world.json` needs an entry, checked before anything runs. Keys are agent ids;
   display names (`agents.<id>.name`) are mapped back to ids.
-- `model` is optional for Claude and Codex (the CLI default) and required for Ollama.
+- `provider` is `claude` or `codex`. `ollama` is refused (no longer supported).
+- `model` is optional (the CLI default).
 - `world.json`'s `dispatch.model`, `dispatch.tools` and `subagentType` are ignored.
 
 ## Backends
@@ -153,9 +154,7 @@ It refuses (exit 1, nothing written) when `.agent-world/` or `llm-router.json` a
   system prompt goes with every call (`--system-prompt-file`).
 - **Codex:** one `codex app-server` process per turn with every tool feature off (shell, web, image,
   plugins, MCP, …), read-only sandbox, approvals never. Runs only with a ChatGPT account. The system
-  prompt is sent when the thread starts.
-- **Ollama:** `POST <baseUrl>/chat/completions`; llm-router keeps the chat history. Ollama truncates
-  histories longer than the model's context size.
+  prompt is sent only when the thread starts (Codex keeps it); the model is sent on every turn.
 - CLIs get an allowlisted environment, so `ANTHROPIC_API_KEY` / `OPENAI_API_KEY` never reach them.
 - Agents are text-only. A `host_action` request is answered `denied` and the run continues; each
   denied retry is still a backend call, bounded only by the world's `turnLimit`.
@@ -163,13 +162,26 @@ It refuses (exit 1, nothing written) when `.agent-world/` or `llm-router.json` a
 ## Sessions and memory
 
 - An agent's first turn starts a session; later turns, runs and command invocations continue it.
-- A continued session receives only the router's scoped context messages it has not received yet,
-  never its own earlier messages, and always the message that routed the turn. A new session receives
-  the whole scoped context. Each turn's text ends by asking the agent to mention each target agent
-  at the start of its own line, which parallel handoffs need.
-- A changed provider, model or system prompt starts a new session (with a notice).
+- The backends keep each session's history and memory. llm-router stores only the provider and
+  session id per agent, and resuming a session keeps the backend's prompt cache warm.
+- A continued session receives the router's scoped context messages after the agent's own last
+  message, or the whole scoped context when the agent has no message in it (its first turn of a
+  run, since the router's context covers one run). It always receives the message that routed the
+  turn, and never its own earlier messages. A new session receives the whole scoped context. Each
+  turn's text ends by asking the agent to mention each target agent at the start of its own line,
+  which parallel handoffs need.
+  - In a parallel world, a message another lane posts while an agent is writing its reply is not
+    sent to that agent's next turn in the same run. The same goes, in `agent` scope, for a required
+    node's message older than the agent's own last message, when one agent owns several nodes.
+    The generated patterns avoid both; custom graphs may not.
+- A changed model applies on the next turn in the same session. A changed system prompt applies in
+  the same session for Claude (sent with every call). A Codex thread keeps the prompt it started
+  with: to apply an edited prompt, remove that agent's entry from `.llm-router/sessions.json`
+  between runs (a running run rewrites the file); the agent then starts a new thread without its
+  earlier memory.
+- A changed provider starts a new session, with the notice `@<agent> backend changed`.
 - If the backend no longer has the session (Claude "No conversation found…", Codex "no rollout found
-  for thread id…", or a missing Ollama history file), llm-router starts a new one, sends the full
+  for thread id…"), llm-router starts a new one, sends the full
   scoped context and prints `@<agent> lost its earlier memory`. Other failures keep the session.
 - The router's context is per run; with `contextScope: global`, messages beyond `contextLimit` that
   arrive between two turns of an agent are never delivered (router behaviour).
@@ -182,10 +194,12 @@ State lives in `<world>/.llm-router/` (safe to delete; deleting `sessions.json` 
 
 - `lock` — one run per world at a time; a second command run is refused (the server queues its own
   requests and refuses with 409 while a command run holds it).
-- `sessions.json` — per agent: provider, model, prompt hash, session id, seen message keys.
+- `sessions.json` — per agent: provider and session id. Files from earlier versions are read as
+  well; their extra fields are dropped on the next write.
 - `inflight/` — every instruction the router returns, saved until the router accepts its
   completion, with the backend's answer once it exists.
-- `workdir/` — empty backend working folder; `ollama/` — Ollama histories.
+- `workdir/` — empty backend working folder. (An `ollama/` folder from an earlier version is
+  unused.)
 
 A failed or interrupted run leaves its unfinished turns in `inflight/`. The next run first drops
 saved turns the router no longer has pending (notice), finishes the rest (a saved answer is
