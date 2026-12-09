@@ -25,7 +25,8 @@ Story Git base: `50ec74f` (end of story lighter-sessions); story docs start at `
   - With `--chat-id`, a non-zero exit whose stderr contains `Missing chat session file` is
     `SessionLost`. Any other non-zero exit is `GENERATION_FAILED`.
   - stderr is otherwise discarded, as for the other CLIs.
-  - The model label is the configured `model`, or `agent-cli`.
+  - The model label is the configured `model`, or `openai` (shown as `agent-cli/openai`).
+  - A turn text containing a NUL byte is `INVALID_TURN_TEXT` before spawning (CR).
 - **Environment:** `cliEnvironment(source, extra)`, where `extra` holds the selected LLM provider's
   key from llm-router's environment (`openai` → `OPENAI_API_KEY`, `anthropic` →
   `ANTHROPIC_API_KEY`, `google` → `GOOGLE_API_KEY`) and `AGENT_CLI_GLOBAL_SKILLS=false`.
@@ -157,6 +158,16 @@ failure.
   up from 1017.
 - Docs: `.docs/llm-router.md`, `README.md`, and a superseded note on `req-lighter-sessions.md`.
 - Probe 1a stays partly blocked (see above). Its unconfirmed points move to ET.
+
+## CR results
+
+- Round 1 passed. Minor findings were fixed:
+  - NUL in the text is refused before spawning;
+  - the fake's crash mode now prints `chat_id` on a failed new chat, as the probe showed, with a
+    runner test that nothing is saved;
+  - the plan's model label is corrected;
+  - stale "text-only" and "subscriptions" wording in `cli.ts` and `runner.ts` is updated;
+  - the workspace path is resolved.
 
 ## AR results
 

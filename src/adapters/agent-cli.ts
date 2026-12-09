@@ -18,7 +18,9 @@ export function createAgentCliAdapter(options: {dir: string; env?: NodeJS.Proces
       const llm = splitAgentCliModel(input.agent.model), keyName = agentCliKeys[llm.provider];
       if (!source[keyName]) throw new BackendError(`AGENT_CLI_KEY_MISSING: ${keyName}`);
       if (Buffer.byteLength(input.text) > maxTextBytes) throw new BackendError('TURN_TOO_LARGE');
-      const workspace = path.join(options.dir, input.id);
+      // A NUL byte cannot be passed in an argument (spawn would throw with the text in its message).
+      if (input.text.includes('\0')) throw new BackendError('INVALID_TURN_TEXT');
+      const workspace = path.resolve(options.dir, input.id);
       mkdirSync(workspace, {recursive: true});
       // agent-cli reads AGENTS.md on every turn, so an edited prompt applies at once.
       writeFileSync(path.join(workspace, 'AGENTS.md'), input.systemPrompt, {mode: 0o600});

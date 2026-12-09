@@ -13,7 +13,7 @@ export type Output = {message(agent: string, label: string, text: string): void;
   working?(agent: string, label: string): void};
 export type RunOptions = {config: Config; state: State; router: RouterClient; adapters: Record<string, Adapter>; output: Output;
   message?: string; signal?: AbortSignal; timeoutMs?: number};
-const denial = {status: 'denied', summary: 'llm-router runs agents text-only and does not execute host actions'};
+const denial = {status: 'denied', summary: 'llm-router does not execute host actions'};
 
 export async function run(options: RunOptions): Promise<number> {
   const {config, state, router, output} = options;
@@ -38,7 +38,7 @@ export async function run(options: RunOptions): Promise<number> {
       case 'agent_instruction_batch': return dispatch(result.turns || []);
       case 'host_action': {
         if (stopping) { output.notice(`@${result.requestedBy} asked for host action "${result.kind}"; left pending (the run is stopping)`); return; }
-        output.notice(`@${result.requestedBy} asked for host action "${result.kind}"; denied (agents run text-only)`);
+        output.notice(`@${result.requestedBy} asked for host action "${result.kind}"; denied (llm-router does not run host actions)`);
         return handle(await router.completeAction(result.actionId, denial, result.responseContract));
       }
       case 'done': phase.outcome = 'done'; if (outcome !== 'stuck') outcome = 'done'; output.final(typeof result.final === 'string' ? result.final : JSON.stringify(result.final ?? '')); return;

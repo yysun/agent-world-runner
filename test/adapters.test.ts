@@ -148,6 +148,7 @@ test('agent-cli: a missing key or an oversized turn fails before anything is spa
   assert.deepEqual(agentCliCalls(missing.bin), []);
   const large = agentCli();
   await assert.rejects(large.adapter.send(cliInput({text: 'x'.repeat(100001)})), /TURN_TOO_LARGE/);
+  await assert.rejects(large.adapter.send(cliInput({text: 'a\0b'})), (error: Error) => error instanceof BackendError && error.message === 'INVALID_TURN_TEXT');
   assert.deepEqual(agentCliCalls(large.bin), []);
 });
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// llm-router command: run an agent-world world's workflow with agents on Claude Code or Codex sessions.
+// llm-router command: run an agent-world world's workflow with agents on Claude Code, Codex or agent-cli sessions.
 // The command word is the first argument that is not an option or an option's value, so `--world`
 // may come first. A lone word that looks like a mistyped command (`server`, `chats`) is refused rather
 // than sent to the agents as a message, because sending it spends real model turns.
@@ -62,7 +62,7 @@ async function serve(argv: string[]): Promise<number> {
   const apiKey = process.env.LLM_ROUTER_API_KEY || undefined;
   const server = await startServer({worlds, port, apiKey});
   console.error(`llm-router serving ${server.models.join(', ')} at http://127.0.0.1:${server.port}/v1`);
-  if (!apiKey) console.error('warning: LLM_ROUTER_API_KEY is not set; any local process (including Docker containers) can use your subscriptions');
+  if (!apiKey) console.error('warning: LLM_ROUTER_API_KEY is not set; any local process (including Docker containers) can use your subscriptions and agent-cli API keys');
   // The first SIGINT/SIGTERM shuts down cleanly; a second one exits at once.
   return new Promise(resolve => {
     let stopping = false;

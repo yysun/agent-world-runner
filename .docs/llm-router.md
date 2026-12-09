@@ -65,7 +65,7 @@ LLM_ROUTER_API_KEY=some-secret node /path/to/llm-router/src/cli.ts serve --world
   Closing the request (the UI's stop button) aborts the run; its unfinished turn is finished at the
   start of the next reply.
 - `LLM_ROUTER_API_KEY` set → every request needs `Authorization: Bearer <key>`. Without it any local
-  process can use your subscriptions (a warning says so). Requests whose `Host` is not `127.0.0.1`,
+  process can use your subscriptions and agent-cli API keys (a warning says so). Requests whose `Host` is not `127.0.0.1`,
   `localhost`, `[::1]` or `host.docker.internal` with the server's port, or whose body is not
   `application/json`, are refused, so web pages cannot reach the endpoint.
 - Ctrl-C (or SIGTERM) stops runs and backends; unfinished turns resume on the next request. A second

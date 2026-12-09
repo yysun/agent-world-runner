@@ -117,7 +117,8 @@ const fs = require('fs'), path = require('path'), args = process.argv.slice(2), 
 const mode = ${JSON.stringify(mode)}, ws = at('--workspace'), text = args.slice(args.indexOf('--') + 1).join(' '), chats = path.join(ws, '.agent-world/chats');
 fs.appendFileSync(__dirname + '/calls.jsonl', JSON.stringify({args, cwd: process.cwd(), env: Object.keys(process.env).filter(k => /KEY|AGENT_CLI/.test(k)).sort(),
   skills: process.env.AGENT_CLI_GLOBAL_SKILLS, agentsMd: fs.readFileSync(path.join(ws, 'AGENTS.md'), 'utf8')}) + '\\n');
-if (mode === 'crash') { console.error('Agent CLI starting in ' + ws); process.exit(1); }
+// A crashed resume prints nothing useful; a crashed --new-chat has already printed its chat_id (probe 1a).
+if (mode === 'crash' && args.includes('--chat-id')) { console.error('Agent CLI starting in ' + ws); process.exit(1); }
 let id;
 if (args.includes('--chat-id')) {
   id = at('--chat-id');
@@ -130,6 +131,7 @@ if (args.includes('--chat-id')) {
   if (mode !== 'noid') console.error('chat_id=' + id);
 }
 console.error('Agent CLI starting in ' + ws);
+if (mode === 'crash') { console.error('[GoogleGenerativeAI Error]: 402 Payment Required'); process.exit(1); }
 if (mode === 'hang') { fs.writeFileSync(__dirname + '/hang.pid', String(process.pid)); setInterval(() => {}, 1000); return; }
 fs.appendFileSync(path.join(chats, id, 'messages.jsonl'), JSON.stringify({role: 'user', content: text}) + '\\n');
 process.stdout.write(mode === 'empty' ? '\\n' : ${JSON.stringify(reply)} + '\\n');

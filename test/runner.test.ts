@@ -274,6 +274,16 @@ test('an agent-cli agent resumes its chat across messages through the real adapt
   assert.equal(existsSync(path.join(dir, '.agent-world/chats')), false, 'agent-cli never uses the world folder');
 });
 
+test('a failed agent-cli new chat prints a chat_id but saves no session', async () => {
+  const dir = makeWorld('debate', (_world, config) => { config.agents.judge = {provider: 'agent-cli', model: 'google/g-1'}; });
+  const bin = fakeAgentCliBin('crash'), fake = fakeBackend(debate);
+  const extra = {'agent-cli': createAgentCliAdapter({dir: path.join(dir, '.llm-router/agent-cli'), env: {...process.env, AGENT_CLI_BIN: bin, GOOGLE_API_KEY: 'g-test'}})};
+  const result = await runWorld(dir, 'First question', fake.adapter, undefined, undefined, extra);
+  assert.notEqual(result.code, 0);
+  assert.equal(sessionsOf(dir).judge, undefined);
+  assert.equal(agentCliCalls(bin).length, 1);
+});
+
 test('the run lock refuses a second run and replaces a dead holder', () => {
   const state = openState(makeWorld('debate'));
   const release = state.acquireLock();
