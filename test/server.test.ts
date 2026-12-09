@@ -30,7 +30,7 @@ async function until(check: () => boolean, what: string, ms = 5000) {
 function switchable(initial: Adapter) {
   let current = initial;
   const adapter: Adapter = {send: input => current.send(input)};
-  return {factory: () => ({claude: adapter, codex: adapter, ollama: adapter}), use: (next: Adapter) => { current = next; }};
+  return {factory: () => ({claude: adapter, codex: adapter}), use: (next: Adapter) => { current = next; }};
 }
 
 type Reply = {status: number; headers: http.IncomingHttpHeaders; text: string};
@@ -185,7 +185,7 @@ test('a client disconnect aborts only its run; another world\'s run in flight co
   let afterwards = false; // after the disconnect, this world's backend works again
   const server = await startServer({worlds: [dir, other], port: 0, adapters: state => {
     const adapter = state.workdir.startsWith(other) ? gated.adapter : afterwards ? healthy.adapter : hanging.adapter;
-    return {claude: adapter, codex: adapter, ollama: adapter};
+    return {claude: adapter, codex: adapter};
   }});
   try {
     const elsewhere = chat(server.port, {model: 'other', messages: [user('Other world')]});

@@ -94,7 +94,7 @@ test('"is working" prints once per backend turn, once across a lost-session retr
 
 test('serve puts the notice in the reply text and leaves out "is working"', async () => {
   const fake = fakeBackend({...debate, pro: ['An answer with no handoff.']});
-  const server = await startServer({worlds: [makeWorld('debate')], port: 0, adapters: () => ({claude: fake.adapter, codex: fake.adapter, ollama: fake.adapter})});
+  const server = await startServer({worlds: [makeWorld('debate')], port: 0, adapters: () => ({claude: fake.adapter, codex: fake.adapter})});
   try {
     const reply = await fetch(`http://127.0.0.1:${server.port}/v1/chat/completions`, {method: 'POST', headers: {'content-type': 'application/json'},
       body: JSON.stringify({model: 'debate', messages: [{role: 'user', content: 'Q'}]})});

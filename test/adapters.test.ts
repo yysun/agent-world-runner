@@ -1,15 +1,13 @@
-// Adapter tests with fake `claude` / `codex` executables and a fake Ollama HTTP server.
+// Adapter tests with fake `claude` / `codex` executables.
 // The fakes replay the shapes recorded by the Phase 1 probe (Claude Code 2.1.332, codex-cli 0.174.0).
 import assert from 'node:assert/strict';
-import {chmodSync, existsSync, mkdtempSync, rmSync, writeFileSync} from 'node:fs';
-import {createServer} from 'node:http';
+import {chmodSync, existsSync, mkdtempSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import path from 'node:path';
 import {test} from 'node:test';
 import {createClaudeAdapter} from '../src/adapters/claude.ts';
 import {createCodexAdapter} from '../src/adapters/codex.ts';
 import {BackendError, SessionLost} from '../src/adapters/common.ts';
-import {createOllamaAdapter} from '../src/adapters/ollama.ts';
 
 const folder = () => mkdtempSync(path.join(tmpdir(), 'llm-router-adapter-'));
 function fakeBin(dir: string, name: string, body: string) {
@@ -104,26 +102,3 @@ test('codex: a tool item fails the turn', async () => {
   await assert.rejects(codexFake('tool').send(input()), /UNEXPECTED_TOOL/);
 });
 
-test('ollama: history continues across calls; a missing history file is SessionLost', async () => {
-  const bodies: any[] = [];
-  const server = createServer((request, response) => {
-    let raw = ''; request.on('data', chunk => { raw += chunk; });
-    request.on('end', () => {
-      bodies.push(JSON.parse(raw));
-      response.setHeader('content-type', 'application/json');
-      response.end(JSON.stringify({model: 'm', choices: [{message: {content: `reply ${bodies.length}`}}]}));
-    });
-  });
-  await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
-  try {
-    const baseUrl = `http://127.0.0.1:${(server.address() as any).port}/v1`, dir = folder();
-    const adapter = createOllamaAdapter({historyDir: dir});
-    const agent = {provider: 'ollama' as const, model: 'm', baseUrl};
-    const first = await adapter.send(input({agent}));
-    await adapter.send(input({agent, sessionId: first.sessionId, text: 'again'}));
-    assert.deepEqual(bodies[1].messages.map((m: any) => m.role), ['system', 'user', 'assistant', 'user']);
-    assert.equal(bodies[1].messages[2].content, 'reply 1');
-    rmSync(path.join(dir, `${first.sessionId}.json`));
-    await assert.rejects(adapter.send(input({agent, sessionId: first.sessionId})), SessionLost);
-  } finally { server.close(); }
-});

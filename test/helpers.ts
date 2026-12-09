@@ -16,7 +16,8 @@ export const ROUTER = process.env.AGENT_WORLD_ROUTER || path.resolve(repo, '../a
 export function makeWorld(source: 'debate' | 'fanout', edit?: (world: any, config: any) => void): string {
   const from = source === 'debate' ? path.join(repo, 'examples/debate') : path.join(repo, 'test/fixtures/fanout');
   const dir = mkdtempSync(path.join(tmpdir(), `llm-router-${source}-`));
-  cpSync(from, dir, {recursive: true});
+  // Skip run state a local run may have left in the example (gitignored), so every test starts fresh.
+  cpSync(from, dir, {recursive: true, filter: file => !/[\\/](\.llm-router|handoffs)$|agent-world-state\.json$/.test(file)});
   const worldFile = path.join(dir, '.agent-world/world.json'), configFile = path.join(dir, 'llm-router.json');
   const world = JSON.parse(readFileSync(worldFile, 'utf8')), config = JSON.parse(readFileSync(configFile, 'utf8'));
   config.router = ROUTER;
@@ -26,7 +27,7 @@ export function makeWorld(source: 'debate' | 'fanout', edit?: (world: any, confi
   return dir;
 }
 
-export type Call = {agent: string; sessionId?: string; text: string};
+export type Call = {agent: string; sessionId?: string; text: string; systemPrompt: string; model?: string};
 type Reply = string | Error | ((call: Call, n: number) => string | Error | Promise<string | Error>);
 
 // One fake serves all providers; replies[agent] is a list consumed per call (the last entry repeats).
@@ -40,7 +41,7 @@ export function fakeBackend(replies: Record<string, Reply[]>, options: {lost?: S
     async send(input: SendInput) {
       const agent = /You are @([\w-]+)/.exec(input.systemPrompt)?.[1] || '?';
       if (input.sessionId && options.lost?.has(input.sessionId)) throw new SessionLost();
-      const call = {agent, sessionId: input.sessionId, text: input.text};
+      const call = {agent, sessionId: input.sessionId, text: input.text, systemPrompt: input.systemPrompt, model: input.agent.model};
       calls.push(call);
       active++; maxActive = Math.max(maxActive, active);
       activeByAgent.set(agent, (activeByAgent.get(agent) || 0) + 1);
@@ -73,7 +74,7 @@ export async function runWorld(dir: string, message: string | undefined, adapter
   };
   const base = createRouterClient(dir, config.router);
   const router = wrapRouter ? wrapRouter(base) : base;
-  const code = await run({config, state, router, output, message, signal, adapters: {claude: adapter, codex: adapter, ollama: adapter}});
+  const code = await run({config, state, router, output, message, signal, adapters: {claude: adapter, codex: adapter}});
   return {code, lines, order, text: lines.join('\n'), state};
 }
 

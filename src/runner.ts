@@ -1,19 +1,19 @@
 // Drives one llm-router command run: recover saved turns, send the user's message, follow router results.
 // The router decides who speaks next; this loop only executes turns on each agent's backend session.
+// Backends keep each session's history and memory; llm-router stores only the provider and session id.
 // Every returned instruction is saved under .llm-router/inflight/ until the router accepts its
 // completion, so an interrupted run is finished by the next one instead of leaving the world stuck.
 import {agentId, type Config} from './config.ts';
 import {SessionLost, type Adapter} from './adapters/common.ts';
 import {turnText} from './prompt.ts';
 import type {RouterClient} from './router-client.ts';
-import {hash, type Answer, type Inflight, type SessionRecord, type State} from './state.ts';
+import type {Answer, Inflight, SessionRecord, State} from './state.ts';
 
 export type Output = {message(agent: string, label: string, text: string): void; notice(text: string): void; debug(text: string): void; final(text: string): void;
   working?(agent: string, label: string): void};
 export type RunOptions = {config: Config; state: State; router: RouterClient; adapters: Record<string, Adapter>; output: Output;
   message?: string; signal?: AbortSignal; timeoutMs?: number};
 const denial = {status: 'denied', summary: 'llm-router runs agents text-only and does not execute host actions'};
-const seenLimit = 2000;
 
 export async function run(options: RunOptions): Promise<number> {
   const {config, state, router, output} = options;
@@ -85,18 +85,15 @@ export async function run(options: RunOptions): Promise<number> {
   async function executeTurn(id: string, entry: Inflight): Promise<Answer | undefined> {
     const {instruction} = entry, agent = config.agents[id], model = agent.model || '';
     output.working?.(id, model ? `${agent.provider}/${model}` : agent.provider);
-    const promptHash = hash(String(instruction.systemPrompt ?? ''));
     let record: SessionRecord | undefined = sessions.agents[id];
-    if (record && (record.provider !== agent.provider || record.model !== model)) { output.notice(`@${id} backend or model changed; starting a new session`); record = undefined; }
-    if (record && record.promptHash !== promptHash) { output.notice(`@${id} system prompt changed; starting a new session`); record = undefined; }
+    if (record && record.provider !== agent.provider) { output.notice(`@${id} backend changed; starting a new session`); record = undefined; }
     const isOwn = (sender: string) => config.names[String(sender).toLowerCase()] === id;
     const attempt = async (current?: SessionRecord) => {
-      const {text, keys} = turnText(instruction, {fresh: !current, seen: new Set(current?.seen || []), isOwn});
+      const text = turnText(instruction, {fresh: !current, isOwn});
       output.debug(`turn ${entry.turnId} @${id} session=${current?.sessionId || '(new)'}\n${text}`);
       const reply = await options.adapters[agent.provider].send({sessionId: current?.sessionId, systemPrompt: String(instruction.systemPrompt ?? ''),
         text, agent, timeoutMs: options.timeoutMs || 600000, signal: options.signal});
-      const seen = [...new Set([...(current?.seen || []), ...keys])].slice(-seenLimit);
-      return {reply, record: {provider: agent.provider, model, promptHash, sessionId: reply.sessionId, seen}};
+      return {reply, record: {provider: agent.provider, sessionId: reply.sessionId}};
     };
     let outcome;
     try { outcome = await attempt(record); }

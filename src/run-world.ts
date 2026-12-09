@@ -4,7 +4,6 @@
 import {createClaudeAdapter} from './adapters/claude.ts';
 import {createCodexAdapter} from './adapters/codex.ts';
 import type {Adapter} from './adapters/common.ts';
-import {createOllamaAdapter} from './adapters/ollama.ts';
 import {loadConfig} from './config.ts';
 import {createRouterClient} from './router-client.ts';
 import {run, type Output} from './runner.ts';
@@ -14,7 +13,6 @@ export type AdapterFactory = (state: State) => Record<string, Adapter>;
 const realAdapters: AdapterFactory = state => ({
   claude: createClaudeAdapter({workdir: state.workdir}),
   codex: createCodexAdapter({workdir: state.workdir}),
-  ollama: createOllamaAdapter({historyDir: state.ollamaDir}),
 });
 
 // How the command line and chat print a run: agent messages and the final answer on stdout; notices,

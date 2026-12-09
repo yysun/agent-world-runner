@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// llm-router command: run an agent-world world's workflow with agents on Claude, Codex or Ollama sessions.
+// llm-router command: run an agent-world world's workflow with agents on Claude Code or Codex sessions.
 // The command word is the first argument that is not an option or an option's value, so `--world`
 // may come first. A lone word that looks like a mistyped command (`server`, `chats`) is refused rather
 // than sent to the agents as a message, because sending it spends real model turns.

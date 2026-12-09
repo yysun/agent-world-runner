@@ -3,12 +3,12 @@
 import {readFileSync} from 'node:fs';
 import path from 'node:path';
 
-export type Provider = 'claude' | 'codex' | 'ollama';
-export type AgentConfig = {provider: Provider; model?: string; baseUrl?: string};
+export type Provider = 'claude' | 'codex';
+export type AgentConfig = {provider: Provider; model?: string};
 export type Config = {world: string; router: string; agents: Record<string, AgentConfig>; names: Record<string, string>};
 
 export class ConfigError extends Error {}
-const providers = ['claude', 'codex', 'ollama'];
+const providers = ['claude', 'codex'];
 
 function readJson(file: string): any {
   try { return JSON.parse(readFileSync(file, 'utf8')); }
@@ -26,10 +26,10 @@ export function loadConfig(world: string, env: NodeJS.ProcessEnv = process.env):
     if (typeof agent?.name === 'string') names[agent.name.toLowerCase()] = id;
     const entry = raw.agents?.[id];
     if (!entry) throw new ConfigError(`agent "${id}" in world.json has no entry in llm-router.json`);
+    if (entry.provider === 'ollama') throw new ConfigError(`agent "${id}": provider "ollama" is no longer supported; use claude or codex`);
     if (!providers.includes(entry.provider)) throw new ConfigError(`agent "${id}": provider must be one of ${providers.join(', ')}`);
     if (entry.model !== undefined && (typeof entry.model !== 'string' || !/^[\w.:/-]{1,100}$/.test(entry.model))) throw new ConfigError(`agent "${id}": invalid model`);
-    if (entry.provider === 'ollama' && !entry.model) throw new ConfigError(`agent "${id}": ollama needs a model`);
-    agents[id] = {provider: entry.provider, model: entry.model, baseUrl: entry.baseUrl};
+    agents[id] = {provider: entry.provider, model: entry.model};
   }
   if (!Object.keys(agents).length) throw new ConfigError('world.json defines no agents');
   return {world, router: path.resolve(world, routerPath), agents, names};
