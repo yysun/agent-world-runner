@@ -23,6 +23,7 @@ export function createAgentCliAdapter(options: {dir: string; env?: NodeJS.Proces
         keys.AZURE_OPENAI_DEPLOYMENT_NAME = llm.model;
         if (source.AZURE_OPENAI_API_VERSION) keys.AZURE_OPENAI_API_VERSION = source.AZURE_OPENAI_API_VERSION;
       }
+      if (llm.provider === 'ollama') keys.OLLAMA_BASE_URL = source.OLLAMA_BASE_URL || 'http://localhost:11434/v1';
       if (Buffer.byteLength(input.text) > maxTextBytes) throw new BackendError('TURN_TOO_LARGE');
       // A NUL byte cannot be passed in an argument (spawn would throw with the text in its message).
       if (input.text.includes('\0')) throw new BackendError('INVALID_TURN_TEXT');

@@ -183,6 +183,20 @@ failure.
   any agent-cli agent that must finish a run (a receiver or judge) cannot. The fix belongs in
   agent-cli (print the reply text, or keep `final_answer` verbatim); reading agent-cli's chat file
   from llm-router would couple to its internal format.
+- agent-cli prompt fix `08ac9d9` (in ../agent-cli; "the `answer` is shown as-is … keeping every
+  marker"): the duplicate message disappeared, but the models then left the token out entirely.
+  On the exact router turn the token appeared in 0/4 llm-router runs (2 azure, 2 ollama) and 1/6
+  direct runs with an even stronger wording (not committed).
+- Experiment (reverted): without agent-cli's `final_answer` instruction, gpt-6-luna wrote the reply
+  text with `<world>pass</world>` in 3/3 runs and still called `final_answer` with a reworded copy
+  without it; gemma4:e4b 1/3. The token survives in the reply text, not in `final_answer`, so a
+  prompt cannot fix it; agent-cli must choose which text it prints. Decision is the user's (it
+  changes agent-cli's contract for its other hosts).
+- Ollama (user request, 2026-12-09): `ollama/<model>` added; no key, `OLLAMA_BASE_URL` passed,
+  default `http://localhost:11434/v1`. gemma4:e4b: new chat, resume and recall work (13 s for two
+  turns) but it ignored the AGENTS.md reply rule; llama3.2:3b fails with `max_iterations`. ET with
+  the receiver on ollama/gemma4:e4b: both messages exit 0, chat resumed with both user turns, no
+  world `chats/`, and the same missing-token ending. `npm test` passes 90/90.
 
 ## CR results
 

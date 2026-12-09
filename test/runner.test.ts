@@ -235,7 +235,7 @@ test('sessions.json from the previous version is reused and rewritten with only 
 
 test('an ollama agent is refused before anything runs, naming the agent', () => {
   const dir = makeWorld('debate', (_world, config) => { config.agents.judge = {provider: 'ollama', model: 'm'}; });
-  assert.throws(() => loadConfig(dir), /agent "judge": provider "ollama" is no longer supported; use claude, codex, agent-cli/);
+  assert.throws(() => loadConfig(dir), /agent "judge": provider "ollama" is no longer supported; use claude, codex, agent-cli \(agent-cli runs ollama\/<model>\)/);
 });
 
 test('agent-cli config: model and id forms', () => {
@@ -243,12 +243,13 @@ test('agent-cli config: model and id forms', () => {
     if (id !== 'judge') { world.agents[id] = world.agents.judge; delete world.agents.judge; delete config.agents.judge; }
     config.agents[id] = {provider: 'agent-cli', ...judge};
   }));
-  for (const ok of [{model: 'google/gemini-x'}, {model: 'Google/gemini-x'}, {model: 'openai'}, {}, {model: 'anthropic/a/b'}, {model: 'azure/gpt-6-luna'}]) assert.doesNotThrow(() => load(ok), JSON.stringify(ok));
+  for (const ok of [{model: 'google/gemini-x'}, {model: 'Google/gemini-x'}, {model: 'openai'}, {}, {model: 'anthropic/a/b'}, {model: 'azure/gpt-6-luna'}, {model: 'ollama/gemma4:e4b'}]) assert.doesNotThrow(() => load(ok), JSON.stringify(ok));
   assert.throws(() => load({model: 'google'}), /agent "judge": agent-cli model needs a model name, like google\/<model>/);
   assert.throws(() => load({model: 'google/'}), /needs a model name/);
   assert.throws(() => load({model: 'openai/'}), /needs a model name/);
   assert.throws(() => load({model: 'azure'}), /needs a model name, like azure\/<model>/);
-  assert.throws(() => load({model: 'xai/grok'}), /agent "judge": agent-cli model must start with openai, anthropic, google, azure/);
+  assert.throws(() => load({model: 'ollama'}), /needs a model name, like ollama\/<model>/);
+  assert.throws(() => load({model: 'xai/grok'}), /agent "judge": agent-cli model must start with openai, anthropic, google, azure, ollama/);
   assert.throws(() => load({model: 'google/x'}, 'a.b'), /agent "a.b": an agent-cli agent id may use only letters, digits, - and _/);
 });
 

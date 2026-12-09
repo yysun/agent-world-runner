@@ -157,6 +157,18 @@ test('agent-cli: azure passes its key, resource and version, and the model as th
   await assert.rejects(missing.adapter.send(cliInput({agent: {provider: 'agent-cli', model: 'azure/gpt-6-luna'}})), /AGENT_CLI_KEY_MISSING: AZURE_OPENAI_RESOURCE_NAME/);
 });
 
+test('agent-cli: ollama needs no key and gets OLLAMA_BASE_URL, local by default', async () => {
+  const local = agentCli('ok', {OLLAMA_BASE_URL: ''});
+  await local.adapter.send(cliInput({agent: {provider: 'agent-cli', model: 'ollama/gemma4:e4b'}}));
+  const [call] = agentCliCalls(local.bin);
+  assert.deepEqual(call.args.slice(7, 11), ['--provider', 'ollama', '--model', 'gemma4:e4b']);
+  assert.deepEqual(call.env, ['AGENT_CLI_GLOBAL_SKILLS', 'OLLAMA_BASE_URL']);
+  assert.equal(call.ollama, 'http://localhost:11434/v1');
+  const remote = agentCli('ok', {OLLAMA_BASE_URL: 'http://box:11434/v1'});
+  await remote.adapter.send(cliInput({agent: {provider: 'agent-cli', model: 'ollama/gemma4:e4b'}}));
+  assert.equal(agentCliCalls(remote.bin)[0].ollama, 'http://box:11434/v1');
+});
+
 test('agent-cli: a missing key or an oversized turn fails before anything is spawned', async () => {
   const missing = agentCli('ok', {GOOGLE_API_KEY: ''});
   await assert.rejects(missing.adapter.send(cliInput()), (error: Error) => error instanceof BackendError && error.message === 'AGENT_CLI_KEY_MISSING: GOOGLE_API_KEY');

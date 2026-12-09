@@ -115,8 +115,8 @@ export function fakeAgentCliBin(mode: 'ok' | 'crash' | 'noid' | 'empty' | 'hang'
   writeFileSync(file, `#!/usr/bin/env node
 const fs = require('fs'), path = require('path'), args = process.argv.slice(2), at = name => args[args.indexOf(name) + 1];
 const mode = ${JSON.stringify(mode)}, ws = at('--workspace'), text = args.slice(args.indexOf('--') + 1).join(' '), chats = path.join(ws, '.agent-world/chats');
-fs.appendFileSync(__dirname + '/calls.jsonl', JSON.stringify({args, cwd: process.cwd(), env: Object.keys(process.env).filter(k => /KEY|AGENT_CLI|AZURE/.test(k)).sort(),
-  skills: process.env.AGENT_CLI_GLOBAL_SKILLS, deployment: process.env.AZURE_OPENAI_DEPLOYMENT_NAME, agentsMd: fs.readFileSync(path.join(ws, 'AGENTS.md'), 'utf8')}) + '\\n');
+fs.appendFileSync(__dirname + '/calls.jsonl', JSON.stringify({args, cwd: process.cwd(), env: Object.keys(process.env).filter(k => /KEY|AGENT_CLI|AZURE|OLLAMA/.test(k)).sort(),
+  skills: process.env.AGENT_CLI_GLOBAL_SKILLS, deployment: process.env.AZURE_OPENAI_DEPLOYMENT_NAME, ollama: process.env.OLLAMA_BASE_URL, agentsMd: fs.readFileSync(path.join(ws, 'AGENTS.md'), 'utf8')}) + '\\n');
 // A crashed resume prints nothing useful; a crashed --new-chat has already printed its chat_id (probe 1a).
 if (mode === 'crash' && args.includes('--chat-id')) { console.error('Agent CLI starting in ' + ws); process.exit(1); }
 let id;

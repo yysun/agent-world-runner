@@ -20,8 +20,8 @@ node src/cli.ts chat --world ../my-debate
 
 Requirements: Node ≥ 22.18, a cloned agent-world-skill, and whichever of `claude` (logged in with a
 claude.ai subscription), `codex` (logged in with ChatGPT) and `agent-cli` (with `OPENAI_API_KEY`,
-`ANTHROPIC_API_KEY`, `GOOGLE_API_KEY`, or `AZURE_OPENAI_API_KEY`, `AZURE_OPENAI_RESOURCE_NAME` and `AZURE_OPENAI_API_VERSION` set)
-your agents use.
+`ANTHROPIC_API_KEY`, `GOOGLE_API_KEY`, or `AZURE_OPENAI_API_KEY`, `AZURE_OPENAI_RESOURCE_NAME` and
+`AZURE_OPENAI_API_VERSION` set, or a local Ollama) your agents use.
 
 To chat from a UI such as Open WebUI, serve worlds as an OpenAI-compatible endpoint on 127.0.0.1:
 

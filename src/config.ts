@@ -11,9 +11,9 @@ export class ConfigError extends Error {}
 const providers = ['claude', 'codex', 'agent-cli'];
 
 // agent-cli's LLM providers and the variables each needs. agent-cli has a default model only for openai;
-// for azure the model name is the deployment name.
+// for azure the model name is the deployment name; ollama needs no key (OLLAMA_BASE_URL defaults to local).
 export const agentCliKeys: Record<string, string[]> = {openai: ['OPENAI_API_KEY'], anthropic: ['ANTHROPIC_API_KEY'],
-  google: ['GOOGLE_API_KEY'], azure: ['AZURE_OPENAI_API_KEY', 'AZURE_OPENAI_RESOURCE_NAME']};
+  google: ['GOOGLE_API_KEY'], azure: ['AZURE_OPENAI_API_KEY', 'AZURE_OPENAI_RESOURCE_NAME'], ollama: []};
 // `<provider>/<model>`, split on the first `/` (a model name may contain `/`); no model means openai's default.
 export function splitAgentCliModel(model = 'openai') {
   const at = model.indexOf('/');
@@ -36,7 +36,7 @@ export function loadConfig(world: string, env: NodeJS.ProcessEnv = process.env):
     if (typeof agent?.name === 'string') names[agent.name.toLowerCase()] = id;
     const entry = raw.agents?.[id];
     if (!entry) throw new ConfigError(`agent "${id}" in world.json has no entry in llm-router.json`);
-    if (entry.provider === 'ollama') throw new ConfigError(`agent "${id}": provider "ollama" is no longer supported; use ${providers.join(', ')}`);
+    if (entry.provider === 'ollama') throw new ConfigError(`agent "${id}": provider "ollama" is no longer supported; use ${providers.join(', ')} (agent-cli runs ollama/<model>)`);
     if (!providers.includes(entry.provider)) throw new ConfigError(`agent "${id}": provider must be one of ${providers.join(', ')}`);
     if (entry.model !== undefined && (typeof entry.model !== 'string' || !/^[\w.:/-]{1,100}$/.test(entry.model))) throw new ConfigError(`agent "${id}": invalid model`);
     if (entry.provider === 'agent-cli') {

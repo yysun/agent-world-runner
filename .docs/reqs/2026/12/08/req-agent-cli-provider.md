@@ -23,9 +23,10 @@ user approved.
       `google/gemini-2.5-flash`. The text before the first `/` maps to agent-cli's `--provider`,
       and the rest to `--model`.
   - `openai` alone, or no `model`, uses agent-cli's default model.
-  - The LLM providers accepted are `openai`, `anthropic`, `google` and `azure` (added at the user's
-    request on 2026-12-09); for `azure` the model is the Azure OpenAI deployment name.
-  - A config naming another provider, or `anthropic`, `google` or `azure` without a model, is refused when
+  - The LLM providers accepted are `openai`, `anthropic`, `google`, `azure` and `ollama` (the last two
+    added at the user's request on 2026-12-09); for `azure` the model is the Azure OpenAI deployment
+    name, and `ollama` needs no key (`OLLAMA_BASE_URL`, local by default).
+  - A config naming another provider, or any provider but `openai` without a model, is refused when
     it loads, with an error naming the agent.
 - [ ] The agent id of an agent-cli agent must be a single safe path segment (letters, digits, `-`,
       `_`). Any other id is refused at config load.
@@ -53,7 +54,8 @@ user approved.
 - [ ] agent-cli receives the allowlisted environment that every CLI gets, plus:
   - only the variables its selected LLM provider needs (`OPENAI_API_KEY`, `ANTHROPIC_API_KEY`,
     `GOOGLE_API_KEY`, or for Azure `AZURE_OPENAI_API_KEY`, `AZURE_OPENAI_RESOURCE_NAME`,
-    `AZURE_OPENAI_API_VERSION` when set, and `AZURE_OPENAI_DEPLOYMENT_NAME` set from the model);
+    `AZURE_OPENAI_API_VERSION` when set, and `AZURE_OPENAI_DEPLOYMENT_NAME` set from the model; for
+    Ollama only `OLLAMA_BASE_URL`);
   - `AGENT_CLI_GLOBAL_SKILLS=false`.
   - Claude Code and Codex still never receive API keys.
   - When the key is missing from llm-router's environment, the turn fails before agent-cli starts
@@ -94,7 +96,7 @@ user approved.
 
 - Strict text-only agent-cli (it would need a no-tools option in agent-cli).
 - Configuring other agent-cli options (temperature, past messages, reasoning effort).
-- Other LLM providers of agent-cli (xai, openai-compatible, ollama); added when needed.
+- Other LLM providers of agent-cli (xai, openai-compatible); added when needed.
 - Other CLIs (Copilot, OpenCode, Pi).
 
 ## Supersedes
