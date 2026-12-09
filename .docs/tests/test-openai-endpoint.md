@@ -1,5 +1,7 @@
 # E2E: OpenAI-compatible endpoint (live)
 
+> Superseded for Ollama by [req-lighter-sessions](../../reqs/2026/12/08/req-lighter-sessions.md): `examples/debate`'s judge now runs on Claude, so expect `@judge (claude/…)`.
+
 Uses the Claude and ChatGPT subscriptions and local Ollama. Budget: two runs of the debate world
 (≤ 6 agent turns).
 

@@ -192,3 +192,8 @@ the between-runs clause and the upgrade note for the done note are adopted.
       went back to the user, who chose "Never restart, both". The REQ, this plan, the E2E spec and
       the living doc are updated, and scenario 2's expectation now matches what was observed.
       No code changes.
+- VR round 1 found the Claude half of "a changed model takes effect" unverified live. Probe
+  (Claude Code 2.1.332, 2 calls): a session started with `--model sonnet` (reply model
+  `claude-sonnet-5-5`) was resumed with `--model opus`. It kept the same session id and the reply
+  model was `claude-opus-5-5`, so a model change applies on resume.
+  A superseded note was added to `.docs/tests/test-openai-endpoint.md` (its judge expectation).

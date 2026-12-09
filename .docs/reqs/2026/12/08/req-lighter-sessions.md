@@ -30,12 +30,12 @@ the router's context, not from a stored list.
 
 ### Sessions
 
-- [ ] `.llm-router/sessions.json` holds, per agent, only `provider` and `sessionId`.
+- [x] `.llm-router/sessions.json` holds, per agent, only `provider` and `sessionId`.
   - A file written by the previous version still works: its existing session ids are reused, and
     its extra fields are ignored and dropped on the next write.
-- [ ] An agent's first turn starts a backend session. Its later turns, in later runs, chat
+- [x] An agent's first turn starts a backend session. Its later turns, in later runs, chat
       messages, server requests and command invocations, continue that session by its stored id.
-- [ ] A continued session receives, from the turn's scoped context, the messages that come after
+- [x] A continued session receives, from the turn's scoped context, the messages that come after
       the agent's own last message. If the agent's own message is not in the context, it receives
       the whole scoped context. It always receives:
   - the message that routed the turn;
@@ -44,7 +44,7 @@ the router's context, not from a stored list.
   The agent's own earlier messages are never resent to a continued session.
 - [ ] A changed model takes effect on the agent's next turn in the same session, for both
       providers.
-- [ ] A session keeps the system prompt it started with, for both providers.
+- [x] A session keeps the system prompt it started with, for both providers.
   - Codex ignores new instructions on resume and on fork (probe 1a).
   - Claude Code ignores a changed `--system-prompt-file` on resume (ET probe, 2026-12-08).
   - The user chose "never restart" for both: a prompt edit starts no new session and prints no
@@ -52,34 +52,34 @@ the router's context, not from a stored list.
   - The docs say how to apply an edited prompt: remove that agent's entry from
     `.llm-router/sessions.json` between runs. The agent then starts a new session with the new
     prompt and loses its earlier memory.
-- [ ] A changed provider (claude ↔ codex) starts a new session for that agent, with a notice.
-- [ ] When the stored session no longer exists in its backend, a new session starts with the full
+- [x] A changed provider (claude ↔ codex) starts a new session for that agent, with a notice.
+- [x] When the stored session no longer exists in its backend, a new session starts with the full
       scoped context and the notice `@<agent> lost its earlier memory`. This is unchanged. Other
       backend failures keep the session.
-- [ ] Sessions are saved by the backends as before. Claude sessions stay resumable, and Codex
+- [x] Sessions are saved by the backends as before. Claude sessions stay resumable, and Codex
       threads are not ephemeral.
 
 ### Providers
 
-- [ ] `provider` is `claude` or `codex`. A config naming `ollama` is refused before anything runs,
+- [x] `provider` is `claude` or `codex`. A config naming `ollama` is refused before anything runs,
       with an error that names the agent and says only Claude Code and Codex are supported. The
       Ollama adapter, `baseUrl`, and the `.llm-router/ollama/` folder are gone. An existing
       `ollama/` folder is left untouched.
-- [ ] `examples/debate` runs on Claude Code and Codex only.
+- [x] `examples/debate` runs on Claude Code and Codex only.
 
 ### Unchanged
 
-- [ ] The run path, routing, recovery of saved turns, host-action denial, lock, `chat`, `init`,
+- [x] The run path, routing, recovery of saved turns, host-action denial, lock, `chat`, `init`,
       `serve` and every existing notice and exit code behave as before, except for the session
       notices above.
 
 ### Live acceptance
 
-- [ ] A world with a Claude agent and a Codex agent runs a message to `done`, then a follow-up
+- [x] A world with a Claude agent and a Codex agent runs a message to `done`, then a follow-up
       message.
   - The follow-up resumes the same two session ids.
   - The debug output shows that each resumed turn sent only the new messages.
-- [ ] Changing an agent's system prompt between messages keeps its session id and prints no notice
+- [x] Changing an agent's system prompt between messages keeps its session id and prints no notice
       (ET scenario 2).
 
 ## Constraints
