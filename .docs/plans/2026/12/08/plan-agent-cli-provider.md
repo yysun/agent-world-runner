@@ -70,7 +70,8 @@ Story Git base: `50ec74f` (end of story lighter-sessions); story docs start at `
 
 ### 1a. Probe: agent-cli live contract
 
-- [ ] With `GOOGLE_API_KEY` and a scratch workspace holding `AGENTS.md` "Your codename is ALPHA.":
+- [x] (Done 2026-12-09 with azure/gpt-6-luna instead, since the Google key returned 402; see Live
+  results. Calls 1–2 stored no tool calls; each turn took a few seconds.) With `GOOGLE_API_KEY` and a scratch workspace holding `AGENTS.md` "Your codename is ALPHA.":
   - Call 1: `--new-chat --stream-off --tool-permission read --web-search false --provider google
     --model <a current Gemini model> "Say hello in five words."`
   - Call 2: change `AGENTS.md` to BRAVO, then `--chat-id <id> "What is your codename, and what did
@@ -197,6 +198,14 @@ failure.
   turns) but it ignored the AGENTS.md reply rule; llama3.2:3b fails with `max_iterations`. ET with
   the receiver on ollama/gemma4:e4b: both messages exit 0, chat resumed with both user turns, no
   world `chats/`, and the same missing-token ending. `npm test` passes 90/90.
+- Run ending (user decision, 2026-12-09: "Fix agent-world-router.js"): agent-world-skill `fa46836`
+  makes a reply from a terminal node (no outgoing edges) in an edge-enforced world complete the run
+  when nothing else in the run is pending; a terminal reply mentioning a known agent stays
+  `workflow_edge_blocked`. agent-world-skill tests 200/200 (2 updated, 3 added), llm-router 90/90.
+  agent-cli `08ac9d9` is kept: it stops the reworded duplicate reply being saved to the chat.
+- ET rerun (scenario 1, both messages, azure/gpt-6-luna and ollama/gemma4:e4b receivers): all 4 runs
+  exit 0 with `== done ==` and no notice; receiver chat ids kept, `messages.jsonl` holds both user
+  turns, AGENTS.md written, no world `chats/`. ET passed.
 
 ## CR results
 

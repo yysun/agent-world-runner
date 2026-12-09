@@ -27,8 +27,11 @@ node /path/to/llm-router/src/cli.ts --reset
 - Agent messages print to stdout as `@<agent> (<provider>/<model>):`; the router's final content
   prints after `== done ==`. Notices and errors go to stderr, along with one
   `… @<agent> (<provider>/<model>) is working` line as each backend turn starts.
-- If a run settles without a final answer (the last reply mentioned no one, or a join is waiting
-  for a lane that never ran), a notice says `run ended without a final answer` and names the agent
+- A run finishes when a reply carries the stop token, or (agent-world-skill router `fa46836` or
+  later) when a workflow's last step, one with no outgoing edges, replies with nothing else pending,
+  so a model that drops the token still finishes the run.
+- If a run settles without a final answer (a reply that is not from a last step mentioned no one,
+  or a join is waiting for a lane that never ran), a notice says `run ended without a final answer` and names the agent
   of the last reply. Only the new message's own run counts: an earlier run finished during
   recovery does not hide it. The exit code stays `0`, and `serve` puts the same notice in its reply.
   There is no hand-off timer; each turn has the per-turn timeout below.
