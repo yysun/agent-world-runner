@@ -149,7 +149,9 @@ It refuses (exit 1, nothing written) when `.agent-world/` or `llm-router.json` a
 - `model` is optional (the CLI default). For `agent-cli` it is `<llm-provider>/<model>`, split on
   the first `/`, with the LLM provider `openai`, `anthropic`, `google` or `azure`.
   - `openai` alone, or no `model`, uses agent-cli's default model.
-  - For `azure` the model is the Azure OpenAI deployment name, e.g. `azure/gpt-6-luna`.
+  - For `azure` the model is the Azure OpenAI deployment name, e.g. `azure/gpt-6-luna`. Set
+    `AZURE_OPENAI_API_VERSION` to a version your resource supports: agent-cli's fallback
+    (`2024-10-21-preview`) may be rejected.
   - An agent-cli agent's id may use only letters, digits, `-` and `_`, because it names the agent's
     workspace folder.
 - The `agent-cli` executable is `agent-cli` on PATH, or `AGENT_CLI_BIN`.

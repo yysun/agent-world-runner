@@ -94,7 +94,7 @@ user approved.
 
 - Strict text-only agent-cli (it would need a no-tools option in agent-cli).
 - Configuring other agent-cli options (temperature, past messages, reasoning effort).
-- Other LLM providers of agent-cli (xai, openai-compatible, ollama, azure); added when needed.
+- Other LLM providers of agent-cli (xai, openai-compatible, ollama); added when needed.
 - Other CLIs (Copilot, OpenCode, Pi).
 
 ## Supersedes

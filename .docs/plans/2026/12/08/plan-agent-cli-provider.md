@@ -162,7 +162,10 @@ failure.
   agent-cli needs `AZURE_OPENAI_API_KEY`, `AZURE_OPENAI_RESOURCE_NAME` and
   `AZURE_OPENAI_DEPLOYMENT_NAME` (optional `AZURE_OPENAI_API_VERSION`); llm-router passes the first two
   and the version, and sets the deployment from the model name so one environment serves several
-  deployments. `npm test` passes 89/89.
+  deployments. `npm test` passes 89/89. CR (fresh reviewer) passed; its minor findings were fixed: the
+  REQ non-goal no longer lists azure, an unset API version is tested, and the docs say to set
+  `AZURE_OPENAI_API_VERSION` because agent-cli's fallback `2024-10-21-preview` may be rejected.
+  Still unverified live.
 
 ## CR results
 

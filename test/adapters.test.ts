@@ -150,6 +150,9 @@ test('agent-cli: azure passes its key, resource and version, and the model as th
   assert.deepEqual(call.args.slice(7, 11), ['--provider', 'azure', '--model', 'gpt-6-luna']);
   assert.deepEqual(call.env, ['AGENT_CLI_GLOBAL_SKILLS', 'AZURE_OPENAI_API_KEY', 'AZURE_OPENAI_API_VERSION', 'AZURE_OPENAI_DEPLOYMENT_NAME', 'AZURE_OPENAI_RESOURCE_NAME']);
   assert.equal(call.deployment, 'gpt-6-luna');
+  const noVersion = agentCli('ok', {AZURE_OPENAI_API_KEY: 'a-test', AZURE_OPENAI_RESOURCE_NAME: 'res', AZURE_OPENAI_API_VERSION: ''});
+  await noVersion.adapter.send(cliInput({agent: {provider: 'agent-cli', model: 'azure/gpt-6-luna'}}));
+  assert.ok(!agentCliCalls(noVersion.bin)[0].env.includes('AZURE_OPENAI_API_VERSION'), 'an unset version is not passed');
   const missing = agentCli('ok', {AZURE_OPENAI_API_KEY: 'a-test'});
   await assert.rejects(missing.adapter.send(cliInput({agent: {provider: 'agent-cli', model: 'azure/gpt-6-luna'}})), /AGENT_CLI_KEY_MISSING: AZURE_OPENAI_RESOURCE_NAME/);
 });
