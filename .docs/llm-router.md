@@ -150,8 +150,9 @@ It refuses (exit 1, nothing written) when `.agent-world/` or `llm-router.json` a
 ## Backends
 
 - **Claude:** Claude Code in `--print` mode with customizations, hooks, MCP, slash commands and all
-  tools off. Runs only when `claude auth status` reports a claude.ai subscription login; the agent's
-  system prompt goes with every call (`--system-prompt-file`).
+  tools off. Runs only when `claude auth status` reports a claude.ai subscription login. The agent's
+  system prompt goes with every call (`--system-prompt-file`), but a resumed session keeps the prompt
+  it started with.
 - **Codex:** one `codex app-server` process per turn with every tool feature off (shell, web, image,
   plugins, MCP, …), read-only sandbox, approvals never. Runs only with a ChatGPT account. The system
   prompt is sent only when the thread starts (Codex keeps it); the model is sent on every turn.
@@ -174,12 +175,12 @@ It refuses (exit 1, nothing written) when `.agent-world/` or `llm-router.json` a
     sent to that agent's next turn in the same run, unless it is the message that routed that turn. The same goes, in `agent` scope, for a required
     node's message older than the agent's own last message, when one agent owns several nodes.
     The generated patterns avoid both; custom graphs may not.
-- A changed model applies on the next turn in the same session. Removing `model` from a Codex agent
-  sends no model on resume, so the thread most likely keeps its previous one. A changed system prompt applies in
-  the same session for Claude (sent with every call). A Codex thread keeps the prompt it started
-  with: to apply an edited prompt, remove that agent's entry from `.llm-router/sessions.json`
-  between runs (a running run rewrites the file); the agent then starts a new thread without its
-  earlier memory.
+- A changed model applies on the next turn in the same session. Removing `model` from a Codex
+  agent sends no model on resume, so the thread most likely keeps its previous one.
+- A session keeps the system prompt it started with, on both Claude Code and Codex; an edited
+  prompt does not restart it. To apply an edited prompt, remove that agent's entry from
+  `.llm-router/sessions.json` between runs (a running run rewrites the file). The agent then starts
+  a new session with the new prompt, without its earlier memory.
 - A changed provider starts a new session, with the notice `@<agent> backend changed`.
 - If the backend no longer has the session (Claude "No conversation found…", Codex "no rollout found
   for thread id…"), llm-router starts a new one, sends the full

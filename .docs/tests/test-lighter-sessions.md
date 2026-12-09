@@ -23,11 +23,12 @@ Uses the Claude subscription and the ChatGPT subscription. Budget: 10 agent turn
   - None of those turns contains the first question, and none contains the agent's own earlier
     message.
 
-## Scenario 2: a changed Claude prompt applies in the same session
+## Scenario 2: a changed prompt keeps the session
 
 - Action: append "Always start your reply with the word BRAVO." to `prompts/pro.md`. Then run
   `llm-router --world <copy> "Final round: one sentence each."`.
 - Expected:
   - pro's session id is unchanged, and no "new session" notice is printed.
-  - pro's reply starts with BRAVO.
   - Exit 0.
+  - (Observed 2026-12-08: pro's reply did not start with BRAVO, because the session keeps its
+    starting prompt. The user chose "never restart, both".)

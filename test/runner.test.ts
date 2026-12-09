@@ -181,6 +181,23 @@ test('a changed system prompt and model keep the session and are sent on the nex
   assert.equal(pro2.model, 'opus');
 });
 
+test('removing an agent\'s sessions.json entry between runs starts a new session with the current prompt', async () => {
+  const dir = makeWorld('debate'), fake = fakeBackend(debate);
+  await runWorld(dir, 'Question one', fake.adapter);
+  const file = path.join(dir, '.llm-router/sessions.json'), saved = JSON.parse(readFileSync(file, 'utf8'));
+  const old = saved.agents.pro.sessionId;
+  delete saved.agents.pro;
+  writeFileSync(file, JSON.stringify(saved));
+  const prompt = path.join(dir, '.agent-world/prompts/pro.md');
+  writeFileSync(prompt, readFileSync(prompt, 'utf8') + '\nBe brief.\n');
+  const next = await runWorld(dir, 'Question two', fake.adapter);
+  assert.equal(next.code, 0, next.text);
+  const pro2 = fake.calls.filter(call => call.agent === 'pro')[1];
+  assert.equal(pro2.sessionId, undefined);
+  assert.ok(pro2.text.includes('Conversation so far') && pro2.systemPrompt.includes('Be brief.'));
+  assert.notEqual(sessionsOf(dir).pro.sessionId, old);
+});
+
 test('a changed provider starts a new session with a notice; another backend failure keeps the session', async () => {
   const dir = makeWorld('debate'), fake = fakeBackend({...debate, con: [...debate.con, new BackendError('RATE_LIMITED'), ...debate.con]});
   await runWorld(dir, 'Question one', fake.adapter);

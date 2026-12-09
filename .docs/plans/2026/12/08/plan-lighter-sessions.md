@@ -25,10 +25,11 @@ Milestones: `2c42c10` implementation (phase 2): `npm test` 79/79, core 1017 line
     in this run, and on the agent's first turn of a run everything in the context is new.
   - **What goes:** `seenKey`, `hash`, `seen` and `seenLimit`.
 - **Prompt and model:**
-  - Claude: `--system-prompt-file` and `--model` are sent on every call, as today.
+  - Claude: `--system-prompt-file` and `--model` are sent on every call, as today. A resumed
+    session keeps its starting prompt anyway (ET probe).
   - Codex: `thread/resume` passes `model`, as today. The thread keeps its starting prompt (probe 1a).
-    The user chose "never restart"; the docs say to remove the agent's `sessions.json` entry to
-    apply an edited prompt. `codex.ts` is unchanged.
+  - The user chose "never restart" for both providers. The docs say to remove the agent's
+    `sessions.json` entry to apply an edited prompt. No adapter changes.
   - The runner drops the prompt-hash and model checks. A provider change still starts a new session
     with the notice `@<id> backend changed; starting a new session`.
 - **Lost session:** unchanged.
@@ -53,8 +54,8 @@ Milestones: `2c42c10` implementation (phase 2): `npm test` 79/79, core 1017 line
 - **`global` scope where the agent's own last message falls outside `contextLimit`** (default 18).
   The whole capped context is resent, so a few messages arrive twice. They are duplicates, not
   losses. Accepted.
-- **A Codex prompt edit silently has no effect** until the agent's session entry is removed.
-  The user accepted this ("never restart"), and the living doc states it.
+- **A prompt edit silently has no effect** on either provider until the agent's session entry is
+  removed. The user accepted this ("never restart, both"), and the living doc states it.
 - **Codex model change on resume** works: probe 1a applied `gpt-6.1-terra` to a `gpt-6.2-sol`
   thread. Watch signal: `RESUME_FAILED` after a model change.
   - (Resolved: probe 1a's prompt decision went to the user, who chose "never restart".)
@@ -188,4 +189,6 @@ the between-runs clause and the upgrade note for the done note are adopted.
       agents" does not hold.
     - The living doc's matching sentence is wrong.
     - The user's "never restart" choice was made believing Claude applies edits, so the decision
-      goes back to the user. No code is changed until they decide.
+      went back to the user, who chose "Never restart, both". The REQ, this plan, the E2E spec and
+      the living doc are updated, and scenario 2's expectation now matches what was observed.
+      No code changes.

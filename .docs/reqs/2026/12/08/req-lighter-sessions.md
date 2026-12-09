@@ -22,9 +22,9 @@ Probe evidence (`.docs/probes/stateless-turns-2026-12-08.md`):
 ## Outcome
 
 Per agent, llm-router stores only the provider and the backend's session id. Claude Code and Codex
-keep everything else. Each turn sends the agent's current model and the messages the agent has not
-seen; Claude turns also send the current system prompt. Those messages are worked out from the
-router's context, not from a stored list.
+keep everything else, including the system prompt a session started with. Each turn sends the
+agent's current model and the messages the agent has not seen. Those messages are worked out from
+the router's context, not from a stored list.
 
 ## Acceptance criteria
 
@@ -43,12 +43,15 @@ router's context, not from a stored list.
 
   The agent's own earlier messages are never resent to a continued session.
 - [ ] A changed model takes effect on the agent's next turn in the same session, for both
-      providers. A changed system prompt takes effect in the same session for Claude agents.
-- [ ] A Codex thread keeps the system prompt it started with. Probe 1a showed that Codex ignores
-      new instructions on resume and on fork.
-  - The user chose "never restart": no new session is started and no notice is printed.
-  - The docs say how to apply an edited prompt to a Codex agent: remove that agent's entry from
-    `.llm-router/sessions.json`. The agent then starts a new thread and loses its earlier memory.
+      providers.
+- [ ] A session keeps the system prompt it started with, for both providers.
+  - Codex ignores new instructions on resume and on fork (probe 1a).
+  - Claude Code ignores a changed `--system-prompt-file` on resume (ET probe, 2026-12-08).
+  - The user chose "never restart" for both: a prompt edit starts no new session and prints no
+    notice.
+  - The docs say how to apply an edited prompt: remove that agent's entry from
+    `.llm-router/sessions.json` between runs. The agent then starts a new session with the new
+    prompt and loses its earlier memory.
 - [ ] A changed provider (claude ↔ codex) starts a new session for that agent, with a notice.
 - [ ] When the stored session no longer exists in its backend, a new session starts with the full
       scoped context and the notice `@<agent> lost its earlier memory`. This is unchanged. Other
@@ -76,8 +79,8 @@ router's context, not from a stored list.
       message.
   - The follow-up resumes the same two session ids.
   - The debug output shows that each resumed turn sent only the new messages.
-- [ ] Changing a Claude agent's system prompt between messages applies the new prompt in the same
-      session.
+- [ ] Changing an agent's system prompt between messages keeps its session id and prints no notice
+      (ET scenario 2).
 
 ## Constraints
 
