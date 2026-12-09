@@ -37,7 +37,7 @@
   turn resends both (extra tokens). Left as an agent-cli issue.
 - State-machine and free-mention worlds have no last step and still need the stop token.
 - Pre-existing router gap: a stop token from one parallel lane completes the run over another
-  lane's pending routing error.
+  lane's pending routing error. (Fixed afterwards in agent-world-skill `0bcbe89`.)
 - Commits: llm-router `2148009`..`5a3716c` plus the delivery commit; agent-world-skill `fa46836`,
   `eca0139`; agent-cli `08ac9d9`, `c036260`, reverted by `8df2147`, `7322f90`.
 
