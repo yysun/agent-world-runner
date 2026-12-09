@@ -346,8 +346,7 @@ test('llm-router serve answers over HTTP and shuts down on SIGTERM', async () =>
   try {
     let stderr = '';
     child.stderr!.on('data', chunk => { stderr += chunk; });
-    await until(() => /127\.0\.0\.1:\d+\/v1/.test(stderr), 'the server to start', 10000);
-    assert.match(stderr, /warning: LLM_ROUTER_API_KEY is not set/);
+    await until(() => /warning: LLM_ROUTER_API_KEY is not set/.test(stderr), 'the server to start and warn', 10000);
     const port = Number(/127\.0\.0\.1:(\d+)\/v1/.exec(stderr)![1]);
     const reply = await chat(port, {model: 'debate', stream: true, messages: [user('Monorepos?')]});
     assert.match(events(reply.text).slice(0, -1).map(line => JSON.parse(line).choices[0].delta.content || '').join(''), /\*\*@pro\*\*[\s\S]*Verdict text/);

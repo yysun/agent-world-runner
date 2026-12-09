@@ -115,8 +115,7 @@ It refuses (exit 1, nothing written) when `.agent-world/` or `llm-router.json` a
 
 - Generated prompts tell each agent its role, task and handoff, to start each handoff on its own
   line with the `@mention`, that it has no tools, and either the stop token (agents that finish the
-  run) or not to use it. Every agent's prompt now ends "mention each target agent at the start of
-  its own line", which parallel handoffs need.
+  run) or not to use it.
 - broadcast, multi-agent-fan-out, fan-in-collector and orchestrator-worker set `parallelDispatch`:
   their lanes run at once and the join runs after the last one.
 - fan-in-collector: a plain message runs researcher, then analyst, then collector, one after
@@ -166,7 +165,8 @@ It refuses (exit 1, nothing written) when `.agent-world/` or `llm-router.json` a
 - An agent's first turn starts a session; later turns, runs and command invocations continue it.
 - A continued session receives only the router's scoped context messages it has not received yet,
   never its own earlier messages, and always the message that routed the turn. A new session receives
-  the whole scoped context.
+  the whole scoped context. Each turn's text ends by asking the agent to mention each target agent
+  at the start of its own line, which parallel handoffs need.
 - A changed provider, model or system prompt starts a new session (with a notice).
 - If the backend no longer has the session (Claude "No conversation found…", Codex "no rollout found
   for thread id…", or a missing Ollama history file), llm-router starts a new one, sends the full

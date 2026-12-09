@@ -46,7 +46,7 @@ function distance(a: string, b: string): number {
 
 // One letter away, or two for words of five letters or more (so `test` is not taken for `reset`).
 function nearMiss(word: string, rest: string[]): string | undefined {
-  if (!/^[a-z-]+$/i.test(word) || !(rest.length === 0 || (rest.length === 1 && patterns[rest[0]]))) return undefined;
+  if (!/^[a-z-]+$/i.test(word) || !(rest.length === 0 || (rest.length === 1 && Object.hasOwn(patterns, rest[0])))) return undefined;
   return ['serve', 'chat', 'init', 'reset'].find(command => {
     const d = distance(word.toLowerCase(), command);
     return d <= 1 || (d === 2 && word.length >= 5 && command.length >= 5);
@@ -108,7 +108,7 @@ async function main(argv: string[]): Promise<number> {
     else if (!argv[i].startsWith('-')) index = i;
   }
   const word = argv[index], rest = index < 0 ? argv : [...argv.slice(0, index), ...argv.slice(index + 1)];
-  if (word === 'help') { console.log(usage); return 0; }
+  if (word === 'help' || (index >= 0 && ['serve', 'chat', 'init'].includes(word) && (rest.includes('--help') || rest.includes('-h')))) { console.log(usage); return 0; }
   if (word === 'serve') return serve(rest);
   if (word === 'chat') {
     const parsed = parse(rest, ['--world']);

@@ -74,7 +74,7 @@ function evalContract(type: string, pattern: Pattern): string {
 
 // Returns the process exit code; prints what it wrote or why it refused.
 export function init(type: string | undefined, dir: string, env: NodeJS.ProcessEnv = process.env): number {
-  const pattern = type ? patterns[type] : undefined;
+  const pattern = type && Object.hasOwn(patterns, type) ? patterns[type] : undefined;
   if (!type || !pattern) {
     console.error(`${type ? `unknown pattern "${type}"` : 'usage: llm-router init <pattern> [--dir <dir>]'}; patterns:\n${patternList()}`);
     return 1;

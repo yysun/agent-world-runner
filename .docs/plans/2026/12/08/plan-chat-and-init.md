@@ -5,6 +5,7 @@ REQ: `.docs/reqs/2026/12/08/req-chat-and-init.md`
 Story Git base: `da3b5da` (end of story openai-endpoint).
 
 Milestones: `dd2179d` init templates (phase 1) — `npm test` 64/64, core 931 lines, templates 199.
+`a8e367f` chat, command words, hand-off notices, docs (phases 2, 2b, 3) — `npm test` 78/78, core 1058 lines (chat 57, cli 127), templates 199.
 
 ## Outcome
 
@@ -182,9 +183,8 @@ patterns, proved by the skill's own eval script.
   with a fake `claude`: piped input by sending SIGINT to the spawned chat, and the terminal by
   running it in a pseudo-terminal and typing `\x03`: `script -q /dev/null <cmd…>` on macOS, and
   `script -qfc "<cmd>" /dev/null` on Linux (util-linux).
-- **Silent stalls.** A run that settles `idle` without `done` prints nothing today (for example a
-  lane that forgets its `@collector`). Printing a notice would change the existing command's
-  output, so it is the user's call and is not part of this story.
+- **Silent stalls.** Superseded: the user chose to add the stall notice in this story (see
+  Hand-off visibility, phase 2b).
 - **Prompt semantics are only spot-checked live** (direct-handoff and multi-agent-fan-out).
 - **One-way changes:** none. New files and commands only. The changed command-word rule affects
   only unquoted messages whose first word is a command or near one.

@@ -122,7 +122,7 @@ test('init refuses to overwrite and writes nothing', () => {
 });
 
 test('an unknown or missing pattern lists the patterns', () => {
-  for (const pattern of ['custom-dag', undefined]) {
+  for (const pattern of ['custom-dag', 'toString', '__proto__', undefined]) {
     const dir = fresh();
     const {value, out} = quietly(() => init(pattern, dir, env));
     assert.equal(value, 1);

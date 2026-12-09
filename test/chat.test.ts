@@ -142,7 +142,11 @@ test('command words: mistyped commands are refused, messages and --world-first c
   const help = run(['help']);
   assert.equal(help.status, 0);
   for (const command of ['serve', 'chat', 'init']) assert.match(help.stdout, new RegExp(`llm-router ${command}`));
-  assert.match(run(['--help']).stdout, /llm-router chat/);
+  for (const args of [['--help'], ['chat', '--help'], ['init', '-h'], ['serve', '--help']]) {
+    const result = run(args);
+    assert.equal(result.status, 0, args.join(' '));
+    assert.match(result.stdout, /llm-router chat/);
+  }
 
   const world = claudeWorld();
   for (const args of [['what', 'is', 'a', 'monorepo'], ['hello'], ['serve me a plan']]) {
