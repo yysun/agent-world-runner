@@ -11,7 +11,8 @@ Tested against agent-world-skill commit `07a5415`, Claude Code 2.1.332, codex-cl
 
 ## Usage
 
-Run from a folder that holds `.agent-world/world.json` (or pass `--world <dir>`):
+Run from a folder that holds `.agent-world/world.json` (or pass `--world <dir>`; options may come
+before or after the command word):
 
 ```bash
 node /path/to/llm-router/src/cli.ts "Should small teams adopt monorepos?"
@@ -22,7 +23,21 @@ node /path/to/llm-router/src/cli.ts --reset
 ```
 
 - Agent messages print to stdout as `@<agent> (<provider>/<model>):`; the router's final content
-  prints after `== done ==`. Notices and errors go to stderr.
+  prints after `== done ==`. Notices and errors go to stderr, along with one
+  `… @<agent> (<provider>/<model>) is working` line as each backend turn starts.
+- If a run settles without a final answer (the last reply mentioned no one, or a join is waiting
+  for a lane that never ran), a notice says `run ended without a final answer` and names the agent
+  of the last reply. Only the new message's own run counts: an earlier run finished during
+  recovery does not hide it. The exit code stays `0`, and `serve` puts the same notice in its reply.
+  There is no hand-off timer; each turn has the per-turn timeout below.
+- The command word is the first argument that is not an option or an option's value (`--world`,
+  `--port` and `--dir` take values): `serve`, `chat`, `init` or `help` selects that command.
+  Anything else is a message. A one-word message close to a command (one letter away, or two for
+  words of five letters or more, from `serve`, `chat`, `init` or `reset`; for example `server`,
+  `chats`, `int`, `reset`), alone or followed only by options or a pattern id, is refused with a
+  "did you mean" hint and never sent. Longer unquoted messages run (`llm-router what is a
+  monorepo`); a message starting with a command word must be quoted (`llm-router "serve me a
+  plan"`). An option the command does not take (`chat --port 1`) prints usage and exits 1.
 - Exit codes: `0` done or settled idle, `2` blocked by the workflow, `1` any error.
 - `LLM_ROUTER_DEBUG=1` prints each turn's text and session id to stderr.
 - `LLM_ROUTER_TURN_TIMEOUT_MS` sets the per-turn timeout (default 10 minutes).
@@ -53,8 +68,6 @@ LLM_ROUTER_API_KEY=some-secret node /path/to/llm-router/src/cli.ts serve --world
   `application/json`, are refused, so web pages cannot reach the endpoint.
 - Ctrl-C (or SIGTERM) stops runs and backends; unfinished turns resume on the next request. A second
   signal exits at once.
-- `serve` is a subcommand only when nothing or an option follows it; `llm-router serve me a plan`
-  is a message.
 
 Connecting a UI (try a scratch copy of a world first, since every request enters agent memory):
 
@@ -67,6 +80,51 @@ Connecting a UI (try a scratch copy of a world first, since every request enters
   regenerate sends a new turn rather than replacing the last one.
 - A workflow can take minutes; raise the UI's client timeout if it gives up first (Open WebUI:
   `AIOHTTP_CLIENT_TIMEOUT`). Streaming replies send a keep-alive comment every 15 seconds.
+
+## Chat
+
+```bash
+node /path/to/llm-router/src/cli.ts chat --world examples/debate
+```
+
+Each line typed is one message, run exactly like `llm-router "<message>"`, so agents continue
+their sessions across lines. The world's lock is held only while a message runs; `serve` or a
+command run can use the world between messages. A bad world fails at startup (exit 1); a blocked
+run, a backend error or a locked world prints the reason and the chat continues.
+
+- `/reset` clears the router's run state and saved turns (sessions kept), `/help`, `/exit` or
+  Ctrl-D. Other `/…` lines are refused, not sent.
+- Ctrl-C stops the running message and kills its backend CLIs; unfinished turns resume with the
+  next message. A second Ctrl-C while it is still stopping exits at once (130). Ctrl-C at an empty
+  prompt ends the chat; on a partly typed line it clears the line.
+- Piped input works (no prompt is shown): `printf 'First\nSecond\n' | llm-router chat`.
+
+## Creating a world
+
+```bash
+node /path/to/llm-router/src/cli.ts init direct-handoff --dir my-world
+```
+
+`init` with no pattern lists the ten patterns: broadcast, direct-handoff, multi-agent-fan-out,
+fan-in-collector, sequential-pipeline, intent-router, fsm-state-token, debate-ping-pong-loop,
+orchestrator-worker and free-mention. It writes `.agent-world/world.json` (world id from the folder
+name), each agent's prompt, `world.eval.md` (routing cases for agent-world-skill's eval script) and
+`llm-router.json` with every agent on `claude`; edit the file to use other backends. The router path
+is `AGENT_WORLD_ROUTER` when set, else a sibling `agent-world-skill` checkout when one exists.
+It refuses (exit 1, nothing written) when `.agent-world/` or `llm-router.json` already exists.
+
+- Generated prompts tell each agent its role, task and handoff, to start each handoff on its own
+  line with the `@mention`, that it has no tools, and either the stop token (agents that finish the
+  run) or not to use it. Every agent's prompt now ends "mention each target agent at the start of
+  its own line", which parallel handoffs need.
+- broadcast, multi-agent-fan-out, fan-in-collector and orchestrator-worker set `parallelDispatch`:
+  their lanes run at once and the join runs after the last one.
+- fan-in-collector: a plain message runs researcher, then analyst, then collector, one after
+  another. Mentioning `@researcher` and `@analyst` on separate lines runs both lanes at once; if
+  the analyst finishes first, it runs once more after the researcher's handoff, an extra turn,
+  before the collector.
+- Custom graphs and per-agent backend choice are not part of `init`; edit the generated files
+  (agent-world-skill's Studio edits worlds too).
 
 ## Configuration
 

@@ -74,8 +74,8 @@ Trying a world with llm-router takes two separate setups the user wants to skip:
 ### Command words
 
 - [ ] A first word (the first argument that is not an option, wherever `--world` sits) of `serve`,
-      `chat`, `init` or `help` always selects that command. A message that is one word, one or two
-      letters away from `serve`, `chat`, `init` or `reset` (for example `server`, `chats`, `int`,
+      `chat`, `init` or `help` always selects that command. A message that is one word, one letter away
+      (two for words of five letters or more) from `serve`, `chat`, `init` or `reset` (for example `server`, `chats`, `int`,
       `reset`),
       or such a word followed only by options or a pattern id, is refused with a "did you mean"
       hint (`--reset` for reset) and never sent to a world. Unquoted multi-word messages whose

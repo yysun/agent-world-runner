@@ -80,6 +80,7 @@ turn the router returns on the backend configured for that agent, and prints eac
 - Executing `host_action` requests or giving agents tools.
 - Model fallback between backends or retry on rate limits.
 - Editing worlds (agent-world-skill's Studio does that) or reimplementing routing rules.
+  (Creating worlds from patterns superseded by [req-chat-and-init](req-chat-and-init.md).)
 - API-key billed providers.
 - Honouring `world.json`'s `dispatch.model`/`dispatch.tools` (llm-router's config decides).
 

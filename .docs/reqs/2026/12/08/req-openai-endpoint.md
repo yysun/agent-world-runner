@@ -7,6 +7,9 @@ example Open WebUI or LibreChat) to it, and these UIs speak the OpenAI chat-comp
 
 ## Outcome
 
+> The rule "`serve` followed by words is a message" is superseded by the command-word rule in
+> [req-chat-and-init](req-chat-and-init.md).
+
 `llm-router serve` exposes one or more worlds on the local machine as OpenAI-compatible "models".
 Sending a chat message to a model runs that world exactly as the command line does and returns every
 agent message produced by the run.

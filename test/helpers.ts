@@ -69,6 +69,7 @@ export async function runWorld(dir: string, message: string | undefined, adapter
   const output: Output = {
     message: (agent, _label, text) => { order.push(agent); lines.push(`@${agent}: ${text}`); },
     notice: text => lines.push(`notice: ${text}`), debug: () => undefined, final: text => lines.push(`final: ${text}`),
+    working: (agent, label) => lines.push(`working: @${agent} (${label})`),
   };
   const base = createRouterClient(dir, config.router);
   const router = wrapRouter ? wrapRouter(base) : base;
@@ -79,8 +80,8 @@ export async function runWorld(dir: string, message: string | undefined, adapter
 export const sessionsOf = (dir: string) => JSON.parse(readFileSync(path.join(dir, '.llm-router/sessions.json'), 'utf8')).agents;
 
 // A fake `claude` executable for full-process tests: answers `auth status` as a subscription login and
-// replies per agent (read from the system prompt file). Agents listed in `hang` sleep instead, after
-// writing their pid to <dir>/hang.pid.
+// replies per agent (read from the system prompt file). Agents listed in `hang` sleep on their first
+// call only, after writing their pid to <dir>/hang.pid, so a resumed turn then completes.
 export function fakeClaudeBin(replies: Record<string, string>, hang: string[] = []): string {
   const dir = mkdtempSync(path.join(tmpdir(), 'llm-router-fakeclaude-')), file = path.join(dir, 'claude');
   writeFileSync(file, `#!/usr/bin/env node
@@ -90,8 +91,11 @@ const prompt = fs.readFileSync(args[args.indexOf('--system-prompt-file') + 1], '
 const agent = (/You are @([\\w-]+)/.exec(prompt) || [])[1];
 const sid = args[args.indexOf(args.includes('--resume') ? '--resume' : '--session-id') + 1];
 const replies = ${JSON.stringify(replies)}, hang = ${JSON.stringify(hang)};
-process.stdin.resume(); process.stdin.on('end', () => {
-  if (hang.includes(agent)) { fs.writeFileSync(__dirname + '/hang.pid', String(process.pid)); setTimeout(() => {}, 60000); return; }
+let input = '';
+process.stdin.on('data', chunk => { input += chunk; }); process.stdin.on('end', () => {
+  fs.appendFileSync(__dirname + '/calls.jsonl', JSON.stringify({agent, sid, resumed: args.includes('--resume'), input}) + '\\n');
+  const hungOnce = __dirname + '/hung-' + agent;
+  if (hang.includes(agent) && !fs.existsSync(hungOnce)) { fs.writeFileSync(hungOnce, ''); fs.writeFileSync(__dirname + '/hang.pid', String(process.pid)); setTimeout(() => {}, 60000); return; }
   out({type: 'system', subtype: 'init', tools: [], mcp_servers: [], session_id: sid});
   out({type: 'assistant', message: {model: 'fake-claude', content: [{type: 'text', text: replies[agent]}]}});
   out({type: 'result', subtype: 'success', is_error: false, result: replies[agent], session_id: sid});

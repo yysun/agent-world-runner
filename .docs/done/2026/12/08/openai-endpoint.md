@@ -44,7 +44,7 @@ flowchart LR
   real chat UI has been tried against the endpoint yet.
 - The real two-process lock race is covered by a same-path test (the server's own pid in the lock),
   not reproduced; arrival order of queued requests rests on code reading and a throwaway check.
-- `llm-router serve` followed by nothing or an option is now the subcommand; `serve me a plan` is
+- (Superseded by the command-word rule in chat-and-init.) `llm-router serve` followed by nothing or an option is now the subcommand; `serve me a plan` is
   still a message.
 - Superseded in part: `req-llm-router-runner.md`'s "no network listener" constraint and its
   "OpenAI-compatible endpoint" non-goal (notes added there).

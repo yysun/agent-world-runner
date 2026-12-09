@@ -8,7 +8,8 @@ import {turnText} from './prompt.ts';
 import type {RouterClient} from './router-client.ts';
 import {hash, type Answer, type Inflight, type SessionRecord, type State} from './state.ts';
 
-export type Output = {message(agent: string, label: string, text: string): void; notice(text: string): void; debug(text: string): void; final(text: string): void};
+export type Output = {message(agent: string, label: string, text: string): void; notice(text: string): void; debug(text: string): void; final(text: string): void;
+  working?(agent: string, label: string): void};
 export type RunOptions = {config: Config; state: State; router: RouterClient; adapters: Record<string, Adapter>; output: Output;
   message?: string; signal?: AbortSignal; timeoutMs?: number};
 const denial = {status: 'denied', summary: 'llm-router runs agents text-only and does not execute host actions'};
@@ -19,6 +20,8 @@ export async function run(options: RunOptions): Promise<number> {
   const sessions = state.loadSessions();
   const agentQueues = new Map<string, Promise<unknown>>(), inProcess = new Set<string>();
   let fatal: Error | undefined, stopping = false, outcome: 'done' | 'blocked' | 'stuck' | undefined;
+  // What the new message's phase reached (reset after recovery): decides the "no final answer" notice.
+  let phase: {outcome?: string; last?: string} = {};
   const stop = (error: Error) => { fatal ??= error; stopping = true; };
   options.signal?.addEventListener('abort', () => stop(new Error('interrupted')), {once: true});
   if (options.signal?.aborted) stop(new Error('interrupted')); // a cancelled request never posts its message
@@ -38,11 +41,11 @@ export async function run(options: RunOptions): Promise<number> {
         output.notice(`@${result.requestedBy} asked for host action "${result.kind}"; denied (agents run text-only)`);
         return handle(await router.completeAction(result.actionId, denial, result.responseContract));
       }
-      case 'done': if (outcome !== 'stuck') outcome = 'done'; output.final(typeof result.final === 'string' ? result.final : JSON.stringify(result.final ?? '')); return;
-      case 'blocked': outcome = 'blocked'; output.notice(`blocked (${result.code}): ${result.reason}`); return;
+      case 'done': phase.outcome = 'done'; if (outcome !== 'stuck') outcome = 'done'; output.final(typeof result.final === 'string' ? result.final : JSON.stringify(result.final ?? '')); return;
+      case 'blocked': phase.outcome = outcome = 'blocked'; output.notice(`blocked (${result.code}): ${result.reason}`); return;
       case 'idle': {
         const unknown = (result.awaitingTurns || []).filter((id: string) => !inProcess.has(id) && !state.hasInflight(id));
-        if (unknown.length) { outcome = 'stuck'; output.notice(`router is waiting for turns this runner does not have (${unknown.join(', ')}); run llm-router --reset`); }
+        if (unknown.length) { phase.outcome = outcome = 'stuck'; output.notice(`router is waiting for turns this runner does not have (${unknown.join(', ')}); run llm-router --reset`); }
         return;
       }
       default: throw new Error(`unexpected router result type "${result?.type}"`);
@@ -73,6 +76,7 @@ export async function run(options: RunOptions): Promise<number> {
       }
       const next = await router.completeTurn(turnId, answer.text, instruction.responseContract);
       state.removeInflight(turnId);
+      phase.last = instruction.agent;
       await handle(next);
     } catch (error) { stop(new Error(`turn ${turnId} of @${instruction.agent}: ${(error as Error).message}`)); }
     finally { inProcess.delete(turnId); }
@@ -80,6 +84,7 @@ export async function run(options: RunOptions): Promise<number> {
 
   async function executeTurn(id: string, entry: Inflight): Promise<Answer | undefined> {
     const {instruction} = entry, agent = config.agents[id], model = agent.model || '';
+    output.working?.(id, model ? `${agent.provider}/${model}` : agent.provider);
     const promptHash = hash(String(instruction.systemPrompt ?? ''));
     let record: SessionRecord | undefined = sessions.agents[id];
     if (record && (record.provider !== agent.provider || record.model !== model)) { output.notice(`@${id} backend or model changed; starting a new session`); record = undefined; }
@@ -128,6 +133,7 @@ export async function run(options: RunOptions): Promise<number> {
   try {
     await recover();
     if (fatal) throw fatal;
+    phase = {};
     if (options.message !== undefined) {
       const first = await router.user(options.message);
       accepted = true;
@@ -138,6 +144,9 @@ export async function run(options: RunOptions): Promise<number> {
     const resend = options.message !== undefined && !accepted ? ' (your message was not sent; send it again after fixing this)' : '';
     output.notice(`error: ${(error as Error).message}${resend}`);
     return 1;
+  }
+  if (!phase.outcome && phase.last) {
+    output.notice(`run ended without a final answer: the last reply, from @${phase.last}, started no further turn (or a join is waiting for a lane that never ran)`);
   }
   return outcome === 'blocked' ? 2 : outcome === 'stuck' ? 1 : 0;
 }

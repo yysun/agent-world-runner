@@ -10,6 +10,13 @@ cd examples/debate
 node ../../src/cli.ts "Should small teams adopt monorepos?"
 ```
 
+Start your own world from a workflow pattern, then talk to it one message per line:
+
+```bash
+node src/cli.ts init debate-ping-pong-loop --dir ../my-debate
+node src/cli.ts chat --world ../my-debate
+```
+
 Requirements: Node ≥ 22.18, a cloned agent-world-skill, and whichever of `claude` (logged in with a
 claude.ai subscription), `codex` (logged in with ChatGPT) and Ollama your agents use.
 

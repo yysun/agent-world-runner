@@ -4,6 +4,8 @@ REQ: `.docs/reqs/2026/12/08/req-chat-and-init.md`
 
 Story Git base: `da3b5da` (end of story openai-endpoint).
 
+Milestones: `dd2179d` init templates (phase 1) — `npm test` 64/64, core 931 lines, templates 199.
+
 ## Outcome
 
 `llm-router chat` holds a terminal conversation with a world through the existing run path.
@@ -23,8 +25,9 @@ patterns, proved by the skill's own eval script.
     An option that command does not take, such as `--port` with chat, is a usage error (exit 1).
     So `llm-router --world x chat` works. This replaces the `f196327` rule; the user confirmed
     `serve` stays, with no `server` alias.
-  - Near-miss refusal: the word is letters and dashes only, within Levenshtein distance 2 of
-    `serve`, `chat`, `init` or `reset`, and nothing follows it except options or a pattern id.
+  - Near-miss refusal: the word is letters and dashes only, within Levenshtein distance 1 of
+    `serve`, `chat`, `init` or `reset`, or 2 when both the word and the command have five letters
+    or more (SS: distance 2 everywhere refused `test` and `what`), and nothing follows it except options or a pattern id.
     `help` is an exact command only, left out of the near-miss set so `llm-router hello` still runs.
     A one-word message that is close to a command must have a second word or go through `chat`.
     Unquoted `help me …` prints usage. Then exit 1 with `unknown command "server"; did you mean "serve"?` (`--reset` for reset),
@@ -218,12 +221,12 @@ lanes as one batch with the join last. No pattern needed changes beyond the AR-a
 
 ### 2. Chat and command words
 
-- [ ] `src/run-world.ts` `terminalOutput()`; `src/cli.ts` options-first parsing, command words,
+- [x] `src/run-world.ts` `terminalOutput()`; `src/cli.ts` options-first parsing, command words,
       near-miss refusal, `chat`, `init`, `help`/`--help`.
-- [ ] `src/chat.ts` per decisions.
-- [ ] `test/helpers.ts`: `fakeClaudeBin` can hang an agent only once (a marker file), so a resumed
+- [x] `src/chat.ts` per decisions.
+- [x] `test/helpers.ts`: `fakeClaudeBin` can hang an agent only once (a marker file), so a resumed
       turn completes.
-- [ ] `test/chat.test.ts`, spawning `cli.ts chat` with fake `claude` binaries:
+- [x] `test/chat.test.ts`, spawning `cli.ts chat` with fake `claude` binaries:
       - piped: two messages, where the second continues the sessions and agents get only unseen
         messages;
       - `/help`; an unknown `/x` is not sent; `/reset` keeps sessions;
@@ -234,9 +237,10 @@ lanes as one batch with the join last. No pattern needed changes beyond the AR-a
         running, and the next message finishes the saved turn;
       - SIGINT at the prompt and end of input both exit 0; the lock file is absent between
         messages;
-      - pseudo-terminal under `script -q /dev/null`: Ctrl-C during a hanging turn returns to the
+      - pseudo-terminal (SS: `test/fixtures/pty.py`, a Python `pty` relay, because macOS
+        `script` refuses a pipe as stdin): Ctrl-C during a hanging turn returns to the
         prompt, and Ctrl-C at an empty prompt exits 0 with no lock left.
-- [ ] Command-word tests:
+- [x] Command-word tests:
       - `server`, `chats`, `int` and `reset` are refused with the right hint, and no world is
         opened;
       - `--world x chat` runs chat;
@@ -249,8 +253,8 @@ lanes as one batch with the join last. No pattern needed changes beyond the AR-a
 
 ### 2b. Hand-off visibility
 
-- [ ] `src/runner.ts` stall notice and `working` calls; `terminalOutput()` prints `working`.
-- [ ] Tests:
+- [x] `src/runner.ts` stall notice and `working` calls; `terminalOutput()` prints `working`.
+- [x] Tests:
       - a lane that mentions no one ends with the notice and exit 0 (runner);
       - `done`, `blocked`, error, interrupted (abort) and stuck runs do not get the notice;
       - in a parallel world, an early lane's dropped `@collector` followed by the last lane
@@ -263,11 +267,16 @@ lanes as one batch with the join last. No pattern needed changes beyond the AR-a
 
 ### 3. Docs
 
-- [ ] `.docs/llm-router.md`: "Chat" and "Creating a world" sections, and the command-word rule;
+- [x] `.docs/llm-router.md`: "Chat" and "Creating a world" sections, and the command-word rule;
       `README.md` quick start using `init` and `chat`; a one-line superseded note on
       `req-llm-router-runner.md`'s "Editing worlds" non-goal; a note on `req-openai-endpoint.md`
       that the `serve`-followed-by-words rule is superseded.
-- [ ] E2E spec `.docs/tests/test-chat-and-init.md` (created with this plan).
+- [x] E2E spec `.docs/tests/test-chat-and-init.md` (created with this plan).
+
+SS notes: hand-off tests are in `test/handoff.test.ts`; the fake `claude` binary logs each call
+(`calls.jsonl`) so chat tests check that a follow-up sends only unseen messages. Mutation checks:
+removing the per-message phase reset fails the recovery test; removing the readline SIGINT
+handler fails the terminal test.
 
 ## Validation
 

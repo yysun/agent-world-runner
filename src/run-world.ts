@@ -17,6 +17,16 @@ const realAdapters: AdapterFactory = state => ({
   ollama: createOllamaAdapter({historyDir: state.ollamaDir}),
 });
 
+// How the command line and chat print a run: agent messages and the final answer on stdout; notices,
+// "is working" lines and LLM_ROUTER_DEBUG output on stderr.
+export const terminalOutput = (): Output => ({
+  message: (agent, label, text) => process.stdout.write(`\n@${agent} (${label}):\n${text.trim()}\n`),
+  notice: text => process.stderr.write(`notice: ${text}\n`),
+  working: (agent, label) => process.stderr.write(`… @${agent} (${label}) is working\n`),
+  debug: text => { if (process.env.LLM_ROUTER_DEBUG === '1') process.stderr.write(`debug: ${text}\n`); },
+  final: text => process.stdout.write(`\n== done ==\n${text.trim()}\n`),
+});
+
 // Throws ConfigError or LockError before anything runs; the caller must call release().
 export function openWorld(dir: string, options: {adapters?: AdapterFactory} = {}) {
   const config = loadConfig(dir), state = openState(dir);

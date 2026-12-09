@@ -325,14 +325,18 @@ test('the command line runs a world through the claude CLI', () => {
   assert.match(result.stdout, /@pro \(.*\):\nPro case\.[\s\S]*@judge[\s\S]*== done ==\nVerdict text/);
 });
 
-test('"serve" followed by words is a message; a bad serve option prints usage', () => {
-  const env = {...process.env, CLAUDE_BIN: fakeClaudeBin(fakeReplies)};
-  const message = spawnSync(process.execPath, [cli, 'serve', 'me', 'a', 'plan'], {encoding: 'utf8', env, cwd: claudeWorld()});
-  assert.equal(message.status, 0, message.stderr);
-  assert.match(message.stdout, /== done ==/);
-  const bad = spawnSync(process.execPath, [cli, 'serve', '--world', claudeWorld(), '--port', ''], {encoding: 'utf8', env});
+test('a bad serve option prints usage; serve takes several worlds', async () => {
+  const bad = spawnSync(process.execPath, [cli, 'serve', '--world', claudeWorld(), '--port', ''], {encoding: 'utf8'});
   assert.equal(bad.status, 1);
-  assert.match(bad.stderr, /usage: /);
+  assert.match(bad.stderr, /usage:/);
+  const child = spawn(process.execPath, [cli, '--world', claudeWorld(), 'serve', '--world', makeWorld('debate', world => { world.world.id = 'second'; }), '--port', '0'],
+    {env: {...process.env, LLM_ROUTER_API_KEY: 'k'}, stdio: ['ignore', 'ignore', 'pipe']});
+  try {
+    let stderr = '';
+    child.stderr!.on('data', chunk => { stderr += chunk; });
+    await until(() => /serving/.test(stderr), 'the server to start', 10000);
+    assert.match(stderr, /serving debate, second at/);
+  } finally { child.kill('SIGKILL'); }
 });
 
 test('llm-router serve answers over HTTP and shuts down on SIGTERM', async () => {
