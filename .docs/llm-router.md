@@ -32,7 +32,7 @@ node /path/to/llm-router/src/cli.ts --reset
   else in the run is pending or blocked and no other last step has replied, so a model that drops
   the token still finishes the run. State-machine and free-mention worlds still need the token.
 - If a run settles without a final answer (a reply that is not from a last step mentioned no one,
-  or a join is waiting for a lane that never ran), a notice says `run ended without a final answer` and names the agent
+  several last steps replied, or a join is waiting for a lane that never ran), a notice says `run ended without a final answer` and names the agent
   of the last reply. Only the new message's own run counts: an earlier run finished during
   recovery does not hide it. The exit code stays `0`, and `serve` puts the same notice in its reply.
   There is no hand-off timer; each turn has the per-turn timeout below.
