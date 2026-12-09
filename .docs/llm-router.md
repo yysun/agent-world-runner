@@ -8,8 +8,9 @@ agent-world-skill's router decides who speaks next (workflow graph, `@mention` r
 stop token, blocks); llm-router only executes the turns it returns. Each agent's history and memory
 live in its backend session; llm-router stores only which session that is.
 
-Tested against agent-world-skill commit `07a5415`, Claude Code 2.1.332, codex-cli 0.174.0, agent-cli
-0.1.0 (fake binary and failure paths only; see below), Node 22.23.
+Tested against agent-world-skill commit `eca0139` (needed for runs to end when a model drops the
+stop token), Claude Code 2.1.332, codex-cli 0.174.0, agent-cli 0.1.0 (live with azure/gpt-6-luna
+and ollama/gemma4:e4b), Node 22.23.
 
 ## Usage
 

@@ -202,7 +202,14 @@ failure.
   makes a reply from a terminal node (no outgoing edges) in an edge-enforced world complete the run
   when nothing else in the run is pending; a terminal reply mentioning a known agent stays
   `workflow_edge_blocked`. agent-world-skill tests 200/200 (2 updated, 3 added), llm-router 90/90.
-  agent-cli `08ac9d9` is kept: it stops the reworded duplicate reply being saved to the chat.
+  agent-cli `08ac9d9` and its comment fix `c036260` were reverted (`8df2147`, `7322f90`): VR found
+  live-azure, written after 08ac9d9, still holding the reworded duplicate reply, so the prompt line
+  had no proven benefit. agent-cli ends the story unchanged; the duplicate reply in agent-cli's chat
+  history (extra tokens per turn) is left as an agent-cli issue.
+- CR round 2 (fa46836 and later) blocked on a terminal lane hiding a sibling's routing error; fixed
+  in eca0139 (also: several terminal lanes stay idle), docs narrowed (azure effort verified only on
+  gpt-6-luna), stray `.env.example` removed. Re-review passed. Pre-existing, out of scope: a stop
+  token from one parallel lane still completes the run over another lane's pending routing error.
 - ET rerun (scenario 1, both messages, azure/gpt-6-luna and ollama/gemma4:e4b receivers): all 4 runs
   exit 0 with `== done ==` and no notice; receiver chat ids kept, `messages.jsonl` holds both user
   turns, AGENTS.md written, no world `chats/`. ET passed.
