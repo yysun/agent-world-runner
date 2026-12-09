@@ -23,11 +23,11 @@ Uses the Claude subscription and the ChatGPT subscription. Budget: 10 agent turn
   - None of those turns contains the first question, and none contains the agent's own earlier
     message.
 
-## Scenario 2: a changed Codex prompt applies in the same thread
+## Scenario 2: a changed Claude prompt applies in the same session
 
-- Action: append "Always start your reply with the word BRAVO." to `prompts/con.md`. Then run
+- Action: append "Always start your reply with the word BRAVO." to `prompts/pro.md`. Then run
   `llm-router --world <copy> "Final round: one sentence each."`.
 - Expected:
-  - con's session id is unchanged, and no "new session" notice is printed.
-  - con's reply starts with BRAVO.
+  - pro's session id is unchanged, and no "new session" notice is printed.
+  - pro's reply starts with BRAVO.
   - Exit 0.

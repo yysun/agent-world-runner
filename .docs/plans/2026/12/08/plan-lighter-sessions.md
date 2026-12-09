@@ -22,10 +22,11 @@ Story Git base: `4ddf794` (end of story chat-and-init).
     capped at `contextLimit`. So "after my last message" is exactly what the session has not seen
     in this run, and on the agent's first turn of a run everything in the context is new.
   - **What goes:** `seenKey`, `hash`, `seen` and `seenLimit`.
-- **Prompt and model:** they are sent on every call.
-  - Claude: `--system-prompt-file` and `--model`, as today.
-  - Codex: `thread/resume` gets `developerInstructions` as well as `model`. Both are documented
-    `ThreadResumeParams` fields in codex-cli 0.174.0, from `generate-json-schema`.
+- **Prompt and model:**
+  - Claude: `--system-prompt-file` and `--model` are sent on every call, as today.
+  - Codex: `thread/resume` passes `model`, as today. The thread keeps its starting prompt (probe 1a).
+    The user chose "never restart"; the docs say to remove the agent's `sessions.json` entry to
+    apply an edited prompt. `codex.ts` is unchanged.
   - The runner drops the prompt-hash and model checks. A provider change still starts a new session
     with the notice `@<id> backend changed; starting a new session`.
 - **Lost session:** unchanged.
@@ -50,14 +51,11 @@ Story Git base: `4ddf794` (end of story chat-and-init).
 - **`global` scope where the agent's own last message falls outside `contextLimit`** (default 18).
   The whole capped context is resent, so a few messages arrive twice. They are duplicates, not
   losses. Accepted.
-- **Codex `developerInstructions` on resume may add to the thread's instructions instead of
-  replacing them.** If so, a removed rule would linger and every resume would add another copy.
-  Probe 1a settles this.
-- **Codex may refuse a changed model on resume.** Before, a model change started a new session.
-  Now the error would be `RESUME_FAILED` on every run until `sessions.json` is edited. Probe 1a
-  records `thread.model` after the change. Watch signal: `RESUME_FAILED` after a model change.
-  - Decision rule: if the new prompt is not applied, stop and return to AR. The options there are
-    a new Codex thread when the prompt changes, or the prompt in the turn text.
+- **A Codex prompt edit silently has no effect** until the agent's session entry is removed.
+  The user accepted this ("never restart"), and the living doc states it.
+- **Codex model change on resume** works: probe 1a applied `gpt-6.1-terra` to a `gpt-6.2-sol`
+  thread. Watch signal: `RESUME_FAILED` after a model change.
+  - (Resolved: probe 1a's prompt decision went to the user, who chose "never restart".)
 - **Downgrade:** after this story, the previous version reads the short records and sees changed
   prompts and models. It would start new sessions, so agents lose memory. This is local and
   single-user, so it is accepted and noted in the done note.
@@ -84,6 +82,20 @@ Story Git base: `4ddf794` (end of story chat-and-init).
 
     Budget: 3 calls.
 
+Probe result (SS, 2026-12-08, codex-cli 0.174.0, 3 calls): **failed the pass rule.**
+- `thread/resume` with `developerInstructions` "Your codename is BRAVO." and model `gpt-6.1-terra`:
+  - The thread id was unchanged and the new model was applied.
+  - The reply was "My codename is ALPHA. ZULU", so the new instructions were ignored.
+  - The rollout holds one developer item, the original ALPHA one.
+- `thread/fork` with the same `developerInstructions`:
+  - It created a new thread id that kept the history ("you first asked me to say hello").
+  - The reply was "I'm ALPHA … ZULU", so the new instructions were ignored here too.
+- Conclusion:
+  - A Codex thread keeps the instructions it started with, so only a new thread applies a changed
+    prompt.
+  - Model changes on resume work, so the model rule can go for Codex too.
+  - Per the decision rule, the prompt-change criterion goes back to AR and to the user.
+
 ### 2. Lighter sessions and no Ollama
 
 - [ ] `src/state.ts`: short record, `loadSessions` keeps only `provider` and `sessionId`, and no
@@ -91,7 +103,6 @@ Story Git base: `4ddf794` (end of story chat-and-init).
 - [ ] `src/prompt.ts`: the "after own last message" selection.
 - [ ] `src/runner.ts`: drop the prompt-hash and model checks and the seen merge; keep the provider
       check and lost-session handling.
-- [ ] `src/adapters/codex.ts`: `developerInstructions` on resume.
 - [ ] `src/config.ts`, `src/run-world.ts`: no Ollama. Delete `src/adapters/ollama.ts`.
 - [ ] `src/init.ts` hint and the header comments in `src/cli.ts`, `src/state.ts`, `src/prompt.ts`
       and `test/adapters.test.ts` without Ollama or seen keys (AR).
@@ -110,7 +121,8 @@ Story Git base: `4ddf794` (end of story chat-and-init).
   - `test/runner.test.ts`:
     - the follow-up test is kept as is;
     - a changed prompt and model keep the session and send the new prompt and model, with no
-      notice (one test);
+      notice (one test; the fake backend records both, and Codex applying only the model is a
+      backend fact documented from probe 1a);
     - another backend failure keeps the session (the kept half of the old model test);
     - in the host-action test, where pro speaks twice in one run with the real router, pro's second
       call excludes "Question one" and its own earlier message (AR);
@@ -118,8 +130,7 @@ Story Git base: `4ddf794` (end of story chat-and-init).
     - a previous-version `sessions.json` (with `seen`, `promptHash`, `model`) is reused and
       rewritten in the short shape;
     - the lost-session and backend-failure tests are kept.
-  - `test/adapters.test.ts`: drop the Ollama test; the fake `codex` checks that resume carries
-    `developerInstructions` and `model`.
+  - `test/adapters.test.ts`: drop the Ollama test.
   - A config test: `ollama` is refused, naming the agent.
   - Helpers, server and handoff tests: no `ollama` adapter key.
   - These replace the "changed system prompt starts a new session" and "changed model starts a new
@@ -129,8 +140,11 @@ Story Git base: `4ddf794` (end of story chat-and-init).
 
 - [ ] `.docs/llm-router.md`:
   - Configuration: no Ollama.
-  - Backends: drop the Ollama entry; Codex resume carries prompt and model.
+  - Backends: drop the Ollama entry. Codex gets the system prompt only when a thread starts, and
+    resume carries the model.
   - Sessions and memory: the new rules, the provider-change notice, and the parallel caveat.
+    A Codex agent keeps its starting prompt; remove its `sessions.json` entry to apply an edit,
+    between runs only, because a running run rewrites the file (AR round 2).
   - Recovery and state: no `ollama/`, short `sessions.json`.
   - The opening line and the tested versions.
 - [ ] `README.md` requirements without Ollama; `package.json` description.
@@ -140,6 +154,9 @@ AR (independent, round 1): passed with no blocking flaws. Its suggestions are ad
 - the caveat restated, adding agent scope with several nodes;
 - `makeWorld` filter, ZULU removal check, Codex model watch signal, missed Ollama references;
 - host-action real-router check, the slice simplification, the merged prompt and model test.
+
+AR round 2 (after the failed probe and the user's "never restart"): passed. Stale text is fixed;
+the between-runs clause and the upgrade note for the done note are adopted.
 
 ## Validation
 
