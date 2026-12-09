@@ -164,3 +164,28 @@ the between-runs clause and the upgrade note for the done note are adopted.
 
 - `npm test`; `npm run size` (core must be ≤ 1059 lines; expected to shrink).
 - Live E2E: `.docs/tests/test-lighter-sessions.md`.
+
+## Verification results
+
+- TT: `npm test` passed 79/79 on two consecutive runs (`71eec91`). Core is 1017 lines.
+- CR (independent): passed with no major findings. The fixes are in `71eec91`, and the CR rerun
+  passed.
+- ET live (claude-sonnet-5-5, claude-opus-5-5, gpt-6.2-sol), 9 agent turns plus 2 probe calls:
+  - Scenario 1 **passed**. The follow-up reused all three session ids, and `sessions.json` holds
+    only `provider` and `sessionId`. Each resumed turn's debug text said "New messages since your
+    last turn". No turn held the first question. pro got only `human`, con only `pro`, and judge
+    `human`, `pro` and `con`.
+  - Scenario 2 **failed**. After "Always start your reply with the word BRAVO." was appended to
+    `prompts/pro.md`, the session id was unchanged and no notice was printed. The router passed the
+    new prompt (the turn's `systemPrompt` contains BRAVO), but pro's reply did not start with
+    BRAVO.
+  - Direct probe (Claude Code 2.1.332, 2 calls): a session was started with "Your codename is
+    ALPHA. End every reply with the word ZULU." It was resumed with `--system-prompt-file` "Your
+    codename is BRAVO." and answered "My codename is ALPHA. ZULU". **Claude Code keeps the system
+    prompt the session started with, like Codex.**
+  - Consequences:
+    - The REQ criterion "a changed system prompt takes effect in the same session for Claude
+      agents" does not hold.
+    - The living doc's matching sentence is wrong.
+    - The user's "never restart" choice was made believing Claude applies edits, so the decision
+      goes back to the user. No code is changed until they decide.
