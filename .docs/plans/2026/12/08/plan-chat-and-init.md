@@ -282,3 +282,12 @@ handler fails the terminal test.
 
 - `npm test`; `npm run size`.
 - Live E2E: `.docs/tests/test-chat-and-init.md` (≤ 8 agent turns).
+
+## Verification results
+
+- TT (2026-12-08, `49f1817`): `npm test` passed 78/78 on three consecutive runs. `npm run size`: core 1058 (chat 57, cli 127, init 100), templates 199.
+- CR: passed with no major findings. Fixes for its non-blocking findings are in `49f1817`, and the rerun passed. The second Ctrl-C (exit 130) was verified by reading the code, not by a test.
+- ET live (Claude subscription, claude-opus-5-5), 8 agent turns:
+  - Scenario 1: `init direct-handoff` wrote 5 files, with `world.id` `handoff-demo`, `workflow.type` `direct-handoff`, both agents on claude and an absolute router path. The eval reported PASS. A rerun exited 1 and file checksums were unchanged.
+  - Scenario 2: a two-message chat in a pseudo-terminal. Each message ran `@sender` then `@receiver` to `== done ==`, and the second answer reworked the first plan as a budget trip. The session ids were the same after both messages. `/exit` exited 0 and left no lock.
+  - Scenario 3: `init multi-agent-fan-out` plus one piped message. `@lead` ran, then `@security` and `@qa`, then `@collector`, ending at `== done ==` with exit 0.
