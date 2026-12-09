@@ -10,7 +10,7 @@ router that:
 - reuses the workflow graph and `@mention` routing already implemented in agent-world-skill's router
   (`agent-world-skill/skills/agent-world/scripts/agent-world-router.js`), instead of rewriting it;
 - runs agents on the user's own ChatGPT subscription (Codex CLI), Claude subscription (Claude Code
-  CLI) and local Ollama, as shiqu-docker does;
+  CLI) and local Ollama, as shiqu-docker does (Ollama superseded by [req-lighter-sessions](req-lighter-sessions.md));
 - lets each agent keep its own memory in its backend's session rather than in a router-managed
   transcript.
 
@@ -63,6 +63,7 @@ turn the router returns on the backend configured for that agent, and prints eac
 - [x] A second command run on the same world while one is active is refused with a clear message.
 - [x] Live acceptance: the debate world (pro, con, judge) runs end to end to `done` with agents spread
       over Claude, Codex and Ollama, and a follow-up message reuses the same session ids.
+      (Ollama superseded by [req-lighter-sessions](req-lighter-sessions.md).)
 
 ## Constraints
 

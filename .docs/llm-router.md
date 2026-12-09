@@ -171,10 +171,11 @@ It refuses (exit 1, nothing written) when `.agent-world/` or `llm-router.json` a
   turn's text ends by asking the agent to mention each target agent at the start of its own line,
   which parallel handoffs need.
   - In a parallel world, a message another lane posts while an agent is writing its reply is not
-    sent to that agent's next turn in the same run. The same goes, in `agent` scope, for a required
+    sent to that agent's next turn in the same run, unless it is the message that routed that turn. The same goes, in `agent` scope, for a required
     node's message older than the agent's own last message, when one agent owns several nodes.
     The generated patterns avoid both; custom graphs may not.
-- A changed model applies on the next turn in the same session. A changed system prompt applies in
+- A changed model applies on the next turn in the same session. Removing `model` from a Codex agent
+  sends no model on resume, so the thread most likely keeps its previous one. A changed system prompt applies in
   the same session for Claude (sent with every call). A Codex thread keeps the prompt it started
   with: to apply an edited prompt, remove that agent's entry from `.llm-router/sessions.json`
   between runs (a running run rewrites the file); the agent then starts a new thread without its

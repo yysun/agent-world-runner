@@ -1,5 +1,7 @@
 # E2E: llm-router runner (live)
 
+> Superseded for Ollama by [req-lighter-sessions](../../reqs/2026/12/08/req-lighter-sessions.md): Ollama is no longer supported, so the judge runs on Claude and Scenario 3's Ollama history file no longer exists. The current live check is [test-lighter-sessions](test-lighter-sessions.md).
+
 Live runs use the user's Claude subscription, ChatGPT subscription and local Ollama. Budget: at most
 the three scenarios below once each (≤ 10 agent turns).
 

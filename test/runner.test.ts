@@ -201,15 +201,18 @@ test('sessions.json from the previous version is reused and rewritten with only 
   const dir = makeWorld('debate'), fake = fakeBackend(debate);
   mkdirSync(path.join(dir, '.llm-router'), {recursive: true});
   const old = {agents: {pro: {provider: 'claude', model: 'sonnet', promptHash: 'abc', sessionId: 'old-pro', seen: ['message_0001:x']},
-    con: {provider: 'codex', model: '', promptHash: 'def', seen: []}}};
+    con: {provider: 'codex', model: '', promptHash: 'def', seen: []}, retired: {provider: 'claude', model: '', promptHash: 'g', sessionId: 'old-retired', seen: []}}};
   writeFileSync(path.join(dir, '.llm-router/sessions.json'), JSON.stringify(old));
   const result = await runWorld(dir, 'Question', fake.adapter);
   assert.equal(result.code, 0, result.text);
   assert.equal(fake.calls.find(call => call.agent === 'pro')!.sessionId, 'old-pro');
-  assert.equal(fake.calls.find(call => call.agent === 'con')!.sessionId, undefined, 'a record without a session id is dropped');
+  const con1 = fake.calls.find(call => call.agent === 'con')!;
+  assert.equal(con1.sessionId, undefined, 'a record without a session id is dropped');
+  assert.ok(con1.text.includes('Conversation so far'), 'and the agent starts as a new session');
   const saved = JSON.parse(readFileSync(path.join(dir, '.llm-router/sessions.json'), 'utf8')).agents;
   for (const record of Object.values<any>(saved)) assert.deepEqual(Object.keys(record).sort(), ['provider', 'sessionId']);
   assert.equal(saved.pro.sessionId, 'old-pro');
+  assert.deepEqual(saved.retired, {provider: 'claude', sessionId: 'old-retired'}, 'records of agents that did not run are shortened too');
 });
 
 test('an ollama agent is refused before anything runs, naming the agent', () => {
