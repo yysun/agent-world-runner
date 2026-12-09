@@ -167,6 +167,23 @@ failure.
   `AZURE_OPENAI_API_VERSION` because agent-cli's fallback `2024-10-21-preview` may be rejected.
   Still unverified live.
 
+## Live results (2026-12-09, agent-cli 0.1.0, azure/gpt-6-luna, API version 2024-10-21)
+
+- Probe (direct agent-cli): exit 0, stdout is only the reply, `--chat-id` recalls the first turn,
+  and an AGENTS.md edit applies on the next turn of the same chat. Azure refuses function tools with
+  any `reasoning_effort` on chat completions (400), including agent-cli's `default`; only
+  `--reasoning-effort none` works, so the adapter passes it for azure.
+- ET scenario 1: both messages exit 0. The receiver's chat id is kept across the follow-up, its
+  `messages.jsonl` holds both user turns, the follow-up answer is a budget trip, and the world's
+  `.agent-world/` has no `chats/`.
+- ET failure: `== done ==` never prints. Both runs end with "run ended without a final answer". The
+  model writes its reply ending in `<world>pass</world>` and also calls llm-runtime's built-in
+  `final_answer` tool with a reworded answer that drops the token. agent-cli prints the
+  `final_answer` text and saves both versions to the chat. llm-router never sees the stop token, so
+  any agent-cli agent that must finish a run (a receiver or judge) cannot. The fix belongs in
+  agent-cli (print the reply text, or keep `final_answer` verbatim); reading agent-cli's chat file
+  from llm-router would couple to its internal format.
+
 ## CR results
 
 - Round 1 passed. Minor findings were fixed:

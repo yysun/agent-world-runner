@@ -32,6 +32,8 @@ export function createAgentCliAdapter(options: {dir: string; env?: NodeJS.Proces
       writeFileSync(path.join(workspace, 'AGENTS.md'), input.systemPrompt, {mode: 0o600});
       const args = ['--workspace', workspace, '--stream-off', '--tool-permission', 'read', '--web-search', 'false',
         ...(input.agent.model ? ['--provider', llm.provider] : []), ...(llm.model ? ['--model', llm.model] : []),
+        // Azure rejects function tools with reasoning_effort on chat completions (probe, gpt-6-luna).
+        ...(llm.provider === 'azure' ? ['--reasoning-effort', 'none'] : []),
         ...(input.sessionId ? ['--chat-id', input.sessionId] : ['--new-chat']), '--', input.text];
       const env = cliEnvironment(source, {...keys, AGENT_CLI_GLOBAL_SKILLS: 'false'});
       let failure: Error | undefined, stdout = '', stderr = '';

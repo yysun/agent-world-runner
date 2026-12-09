@@ -147,7 +147,7 @@ test('agent-cli: azure passes its key, resource and version, and the model as th
     AZURE_OPENAI_DEPLOYMENT_NAME: 'planted'});
   await adapter.send(cliInput({agent: {provider: 'agent-cli', model: 'azure/gpt-6-luna'}}));
   const [call] = agentCliCalls(bin);
-  assert.deepEqual(call.args.slice(7, 11), ['--provider', 'azure', '--model', 'gpt-6-luna']);
+  assert.deepEqual(call.args.slice(7, 13), ['--provider', 'azure', '--model', 'gpt-6-luna', '--reasoning-effort', 'none']);
   assert.deepEqual(call.env, ['AGENT_CLI_GLOBAL_SKILLS', 'AZURE_OPENAI_API_KEY', 'AZURE_OPENAI_API_VERSION', 'AZURE_OPENAI_DEPLOYMENT_NAME', 'AZURE_OPENAI_RESOURCE_NAME']);
   assert.equal(call.deployment, 'gpt-6-luna');
   const noVersion = agentCli('ok', {AZURE_OPENAI_API_KEY: 'a-test', AZURE_OPENAI_RESOURCE_NAME: 'res', AZURE_OPENAI_API_VERSION: ''});
