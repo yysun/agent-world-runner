@@ -2,12 +2,14 @@
 
 Runs an [agent-world-skill](../../agent-world-skill) world from the command line, or serves it to a
 chat UI as an OpenAI-compatible endpoint, with each agent on
-a Claude subscription (Claude Code CLI) or a ChatGPT subscription (Codex CLI).
+a Claude subscription (Claude Code CLI), a ChatGPT subscription (Codex CLI) or the user's own
+agent-cli (billed to an API key).
 agent-world-skill's router decides who speaks next (workflow graph, `@mention` rules, fan-in,
 stop token, blocks); llm-router only executes the turns it returns. Each agent's history and memory
 live in its backend session; llm-router stores only which session that is.
 
-Tested against agent-world-skill commit `07a5415`, Claude Code 2.1.332, codex-cli 0.174.0, Node 22.23.
+Tested against agent-world-skill commit `07a5415`, Claude Code 2.1.332, codex-cli 0.174.0, agent-cli
+0.1.0 (fake binary and failure paths only; see below), Node 22.23.
 
 ## Usage
 
@@ -135,7 +137,7 @@ It refuses (exit 1, nothing written) when `.agent-world/` or `llm-router.json` a
   "agents": {
     "pro": {"provider": "claude", "model": "sonnet"},
     "con": {"provider": "codex"},
-    "judge": {"provider": "claude"}
+    "judge": {"provider": "agent-cli", "model": "google/gemini-2.5-flash"}
   }
 }
 ```
@@ -143,8 +145,13 @@ It refuses (exit 1, nothing written) when `.agent-world/` or `llm-router.json` a
 - `router` is resolved from the world folder; `AGENT_WORLD_ROUTER` is used when it is absent.
 - Every agent in `world.json` needs an entry, checked before anything runs. Keys are agent ids;
   display names (`agents.<id>.name`) are mapped back to ids.
-- `provider` is `claude` or `codex`. `ollama` is refused (no longer supported).
-- `model` is optional (the CLI default).
+- `provider` is `claude`, `codex` or `agent-cli`. `ollama` is refused (no longer supported).
+- `model` is optional (the CLI default). For `agent-cli` it is `<llm-provider>/<model>`, split on
+  the first `/`, with the LLM provider `openai`, `anthropic` or `google`.
+  - `openai` alone, or no `model`, uses agent-cli's default model.
+  - An agent-cli agent's id may use only letters, digits, `-` and `_`, because it names the agent's
+    workspace folder.
+- The `agent-cli` executable is `agent-cli` on PATH, or `AGENT_CLI_BIN`.
 - `world.json`'s `dispatch.model`, `dispatch.tools` and `subagentType` are ignored.
 
 ## Backends
@@ -156,9 +163,28 @@ It refuses (exit 1, nothing written) when `.agent-world/` or `llm-router.json` a
 - **Codex:** one `codex app-server` process per turn with every tool feature off (shell, web, image,
   plugins, MCP, …), read-only sandbox, approvals never. Runs only with a ChatGPT account. The system
   prompt is sent only when the thread starts (Codex keeps it); the model is sent on every turn.
-- CLIs get an allowlisted environment, so `ANTHROPIC_API_KEY` / `OPENAI_API_KEY` never reach them.
-- Agents are text-only. A `host_action` request is answered `denied` and the run continues; each
-  denied retry is still a backend call, bounded only by the world's `turnLimit`.
+- **agent-cli** (the user's own CLI): one `agent-cli` process per turn, in the agent's own workspace
+  `.llm-router/agent-cli/<id>/`, with `--stream-off --tool-permission read --web-search false`.
+  - The system prompt is written to the workspace's `AGENTS.md` before every turn. agent-cli adds
+    it after its own built-in prompt and rebuilds both every turn, so an edited prompt applies on
+    the next turn, in the same chat.
+  - The turn text is passed as one argument after `--`. A text over 100 000 bytes fails with
+    `TURN_TOO_LARGE`. Other local users can see the text in the process list.
+  - Billing: every turn is an API call billed to the LLM provider's key. agent-cli resends the whole
+    chat each turn with no compaction, so cost grows with the chat's length. A chat that outgrows
+    the model's context fails every turn; remove the agent's `sessions.json` entry to start a new
+    chat. After a lost chat, a restart whose full context is over 100 000 bytes fails the same way
+    until the next run.
+  - Tools: agent-cli agents are not text-only. agent-cli blocks file writes and shell commands, and
+    file reads stay inside the agent's workspace. Its `web_fetch` tool stays on and can GET any URL,
+    localhost and LAN hosts included; agent-cli has no flag to turn it off.
+- CLIs get an allowlisted environment. Claude Code and Codex never receive `ANTHROPIC_API_KEY` /
+  `OPENAI_API_KEY`. agent-cli receives only its LLM provider's key (`OPENAI_API_KEY`,
+  `ANTHROPIC_API_KEY` or `GOOGLE_API_KEY`), plus `AGENT_CLI_GLOBAL_SKILLS=false`, which a workspace
+  `.env` cannot override. A missing key fails the turn with `AGENT_CLI_KEY_MISSING: <name>`.
+- Claude Code and Codex agents are text-only. For every agent, a `host_action` request is answered
+  `denied` and the run continues; each denied retry is still a backend call, bounded only by the
+  world's `turnLimit`.
 
 ## Sessions and memory
 
@@ -177,18 +203,19 @@ It refuses (exit 1, nothing written) when `.agent-world/` or `llm-router.json` a
     The generated patterns avoid both; custom graphs may not.
 - A changed model applies on the next turn in the same session. Removing `model` from a Codex
   agent sends no model on resume, so the thread most likely keeps its previous one.
-- A session keeps the system prompt it started with, on both Claude Code and Codex; an edited
-  prompt does not restart it. To apply an edited prompt, remove that agent's entry from
+- A Claude Code or Codex session keeps the system prompt it started with; an edited prompt does
+  not restart it. agent-cli applies an edited prompt on the next turn in the same chat. To apply an edited prompt, remove that agent's entry from
   `.llm-router/sessions.json` between runs (a running run rewrites the file). The agent then starts
   a new session with the new prompt, without its earlier memory.
 - A changed provider starts a new session, with the notice `@<agent> backend changed`.
 - If the backend no longer has the session (Claude "No conversation found…", Codex "no rollout found
-  for thread id…"), llm-router starts a new one, sends the full
+  for thread id…", agent-cli "Missing chat session file…"), llm-router starts a new one, sends the full
   scoped context and prints `@<agent> lost its earlier memory`. Other failures keep the session.
 - The router's context is per run; with `contextScope: global`, messages beyond `contextLimit` that
   arrive between two turns of an agent are never delivered (router behaviour).
 - Claude and Codex sessions persist in the CLIs' own stores, so they appear in Claude's `/resume`
-  list and Codex's thread list (cwd `.llm-router/workdir`).
+  list and Codex's thread list (cwd `.llm-router/workdir`). agent-cli chats live in the agent's
+  workspace, `.llm-router/agent-cli/<id>/.agent-world/chats/<chat id>/`.
 
 ## Recovery and state
 
@@ -200,6 +227,8 @@ State lives in `<world>/.llm-router/` (safe to delete; deleting `sessions.json` 
   well; their extra fields are dropped on the next write.
 - `inflight/` — every instruction the router returns, saved until the router accepts its
   completion, with the backend's answer once it exists.
+- `agent-cli/<id>/` — an agent-cli agent's workspace: `AGENTS.md`, its chats, and the
+  `.env.example` agent-cli writes there.
 - `workdir/` — empty backend working folder. (An `ollama/` folder from an earlier version is
   unused.)
 

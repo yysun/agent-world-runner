@@ -2,7 +2,8 @@
 
 A lightweight runner for [agent-world-skill](../agent-world-skill) workflows: agent-world-skill's
 router decides which agent speaks next by `@mention` and workflow graph, and llm-router runs each
-agent turn on your Claude subscription (Claude Code) or ChatGPT subscription (Codex). Each agent keeps
+agent turn on your Claude subscription (Claude Code), ChatGPT subscription (Codex) or your own
+agent-cli (API-key billed, read-only tools plus web fetch). Each agent keeps
 its history and memory in its own backend session; llm-router stores only the session id.
 
 ```bash
@@ -18,7 +19,8 @@ node src/cli.ts chat --world ../my-debate
 ```
 
 Requirements: Node ≥ 22.18, a cloned agent-world-skill, and whichever of `claude` (logged in with a
-claude.ai subscription) and `codex` (logged in with ChatGPT) your agents use.
+claude.ai subscription), `codex` (logged in with ChatGPT) and `agent-cli` (with `OPENAI_API_KEY`,
+`ANTHROPIC_API_KEY` or `GOOGLE_API_KEY` set) your agents use.
 
 To chat from a UI such as Open WebUI, serve worlds as an OpenAI-compatible endpoint on 127.0.0.1:
 

@@ -88,12 +88,12 @@ Story Git base: `50ec74f` (end of story lighter-sessions); story docs start at `
 
 ### 2. Adapter and wiring
 
-- [ ] `src/adapters/agent-cli.ts` per decisions; `SendInput.id`; the runner passes `id`.
-- [ ] `src/config.ts`: the `agent-cli` provider, its `model` and id checks, and the wording of the
+- [x] `src/adapters/agent-cli.ts` per decisions; `SendInput.id`; the runner passes `id`.
+- [x] `src/config.ts`: the `agent-cli` provider, its `model` and id checks, and the wording of the
       Ollama refusal. `src/init.ts`: the provider hint.
-- [ ] `src/run-world.ts`: the factory entry, using the state folder.
-- [ ] `src/state.ts`: expose the state folder for agent-cli workspaces.
-- [ ] Tests (`test/adapters.test.ts`, with a fake `agent-cli` script):
+- [x] `src/run-world.ts`: the factory entry, using the state folder.
+- [x] `src/state.ts`: expose the state folder for agent-cli workspaces.
+- [x] Tests (`test/adapters.test.ts`, with a fake `agent-cli` script):
   - a new chat saves the `chat_id`, and a resume passes `--chat-id`;
   - `AGENTS.md` holds the current prompt;
   - the flags include `--tool-permission read`, `--web-search false` and the
@@ -105,17 +105,17 @@ Story Git base: `50ec74f` (end of story lighter-sessions); story docs start at `
   - a missing chat is `SessionLost`; a non-zero exit is `GENERATION_FAILED`;
   - no `chat_id` line is `INVALID_PROTOCOL`; empty stdout is `EMPTY_OUTPUT`;
   - a timeout kills the process.
-- [ ] Config tests:
+- [x] Config tests:
   - accepted: `agent-cli` with `google/x` or `openai`, or with no model;
   - refused: `google` alone, `xai/x`, and an id such as `../x`.
-- [ ] Runner test with the real agent-cli adapter and a fake `agent-cli` binary. `test/helpers.ts`
+- [x] Runner test with the real agent-cli adapter and a fake `agent-cli` binary. `test/helpers.ts`
       `runWorld` gains an `agent-cli` entry. A two-message run checks:
   - the workspace path and `AGENTS.md`;
   - that the `chat_id` is saved and resumed.
 
 ### 3. Docs
 
-- [ ] `.docs/llm-router.md`:
+- [x] `.docs/llm-router.md`:
   - Configuration: `agent-cli`, the `model` form and `AGENT_CLI_BIN`.
   - Backends: the agent-cli entry, with:
     - its workspace, flags and the variables it gets;
@@ -124,7 +124,7 @@ Story Git base: `50ec74f` (end of story lighter-sessions); story docs start at `
   - Fix the "never reach them" key sentence and the text-only sentence.
   - State the prompt-edit rule per backend.
   - State the history cost, the oversized-chat recovery and process-list visibility.
-- [ ] `README.md` requirements; a one-line note on `req-lighter-sessions.md`'s provider list.
+- [x] `README.md` requirements; a one-line note on `req-lighter-sessions.md`'s provider list.
 
 ## Probe 1a result (2026-12-09, agent-cli 0.1.0, google/gemini-2.5-flash)
 
@@ -150,6 +150,13 @@ the user provides a working key.
 
 The adapter must save no session when a `--new-chat` turn fails: `chat_id` is printed before the
 failure.
+
+## Implementation
+
+- Milestone `6b7de00`: adapter, wiring and tests. `npm test` passes 87/87, and core is 1086 lines,
+  up from 1017.
+- Docs: `.docs/llm-router.md`, `README.md`, and a superseded note on `req-lighter-sessions.md`.
+- Probe 1a stays partly blocked (see above). Its unconfirmed points move to ET.
 
 ## AR results
 

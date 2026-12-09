@@ -61,6 +61,8 @@ the router's context, not from a stored list.
 
 ### Providers
 
+> Superseded in part by [req-agent-cli-provider](req-agent-cli-provider.md): `provider` may also be `agent-cli`.
+
 - [x] `provider` is `claude` or `codex`. A config naming `ollama` is refused before anything runs,
       with an error that names the agent and says only Claude Code and Codex are supported. The
       Ollama adapter, `baseUrl`, and the `.llm-router/ollama/` folder are gone. An existing
