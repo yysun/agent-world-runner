@@ -185,7 +185,8 @@ failure.
   agent-cli (print the reply text, or keep `final_answer` verbatim); reading agent-cli's chat file
   from llm-router would couple to its internal format.
 - agent-cli prompt fix `08ac9d9` (in ../agent-cli; "the `answer` is shown as-is … keeping every
-  marker"): the duplicate message disappeared, but the models then left the token out entirely.
+  marker"): in those runs no duplicate appeared (later contradicted, see below; reverted), and the
+  models left the token out entirely.
   On the exact router turn the token appeared in 0/4 llm-router runs (2 azure, 2 ollama) and 1/6
   direct runs with an even stronger wording (not committed).
 - Experiment (reverted): without agent-cli's `final_answer` instruction, gpt-6-luna wrote the reply
