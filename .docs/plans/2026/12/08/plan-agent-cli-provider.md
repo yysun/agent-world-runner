@@ -1,0 +1,142 @@
+# Plan: agent-cli provider
+
+REQ: [req-agent-cli-provider](../../../reqs/2026/12/08/req-agent-cli-provider.md)
+
+Story Git base: `50ec74f` (end of story lighter-sessions).
+
+## Decisions
+
+- **Adapter `src/adapters/agent-cli.ts`**, `createAgentCliAdapter({stateDir, env?})`. It follows the
+  Claude adapter's shape and uses `startCli`, so timeouts, aborts, the output limit and
+  process-group kills are shared.
+- **Workspace:** `<world>/.llm-router/agent-cli/<agent id>/`.
+  - Before every call, `AGENTS.md` is written there with the agent's current system prompt.
+  - `SendInput` gains `id` (the agent id), which the runner passes. The adapter needs it to pick
+    the workspace. A session's chat lives in that workspace's `.agent-world/chats/`.
+- **Command:** `agent-cli --workspace <ws> --stream-off --tool-permission read --web-search false
+  [--provider p] [--model m] (--new-chat | --chat-id <id>) -- <text>`.
+  - The text is the last argument after `--`; agent-cli has no stdin mode.
+  - A text over 100 000 bytes is `TURN_TOO_LARGE` before spawning. Linux limits one argument to
+    128 KiB, and a spawn failure would otherwise show as `CLI_UNAVAILABLE`.
+- **Output:**
+  - On exit 0, the reply is stdout, trimmed. Empty stdout is `EMPTY_OUTPUT`.
+  - On `--new-chat`, the session id is the `chat_id=<id>` line on stderr. A missing line is
+    `INVALID_PROTOCOL`.
+  - With `--chat-id`, a non-zero exit whose stderr contains `Missing chat session file` is
+    `SessionLost`. Any other non-zero exit is `GENERATION_FAILED`.
+  - stderr is otherwise discarded, as for the other CLIs.
+  - The model label is the configured `model`, or `agent-cli`.
+- **Environment:** `cliEnvironment(source, extra)`, where `extra` holds the selected LLM provider's
+  key from llm-router's environment (`openai` → `OPENAI_API_KEY`, `anthropic` →
+  `ANTHROPIC_API_KEY`, `google` → `GOOGLE_API_KEY`) and `AGENT_CLI_GLOBAL_SKILLS=false`.
+  - The fixed value matters: agent-cli's workspace `.env` cannot override a variable that is
+    already set.
+  - A missing key is `AGENT_CLI_KEY_MISSING: <name>` before spawning.
+  - Other `AGENT_CLI_*` variables are not passed.
+- **Config:** providers are `claude`, `codex` and `agent-cli`. For `agent-cli`:
+  - `model` is split on the first `/`, so an LLM model name may itself contain `/`.
+  - `openai` alone or no model uses agent-cli's default model; `anthropic` and `google` need a
+    model. AR found agent-cli has a default model for openai only.
+  - The agent id must match `^[A-Za-z0-9_-]+$`, because it names the workspace folder.
+  - Hints and errors that list providers name all three.
+- **Key pre-check only:** agent-cli has no status command, so llm-router checks only that the key
+  variable is set. A wrong key surfaces as that turn's `GENERATION_FAILED`.
+- **Prompt:** agent-cli adds `AGENTS.md` after its own built-in prompt and rebuilds both every turn,
+  so a prompt edit applies at once. The docs state the prompt rule per backend.
+
+## Risks
+
+- **agent-cli output shape is only read from source** (`--stream-off` writes `assistantText` to
+  stdout; `chat_id=` goes to stderr). Probe 1a confirms it live before the adapter is built on it.
+- **agent-cli has its own turn loop and a `final_answer` tool.** If a turn ends without plain
+  assistant text, stdout may be empty. The probe checks it, and `EMPTY_OUTPUT` covers it.
+- **Tools exist.**
+  - File reads are confined to the workspace: `resolveReadableScopedPath` checks paths against the
+    workspace plus `<ws>/.agent-world/skills`, with global skills off.
+  - `web_fetch` is enabled and not blocked by `read` (AR B1). The outcome is pending the user's
+    decision, recorded in the REQ.
+- **History cost:** agent-cli resends the whole chat every turn and has no compaction. Cost grows
+  with chat length, and an oversized chat fails until its `sessions.json` entry is removed. The
+  docs state this.
+- **Cost:** every agent-cli turn is an API call billed to the user's key. The user approved this.
+  The E2E budget is small.
+- **agent-cli writes `.env.example`** into a workspace without `.env`. That stays inside
+  `.llm-router/agent-cli/<id>/` and is harmless.
+- **One-way changes:** none. A new provider and a new folder inside `.llm-router/`.
+  `sessions.json` keeps its shape.
+
+## Phased Tasks
+
+### 1a. Probe: agent-cli live contract
+
+- [ ] With `GOOGLE_API_KEY` and a scratch workspace holding `AGENTS.md` "Your codename is ALPHA.":
+  - Call 1: `--new-chat --stream-off --tool-permission read --web-search false --provider google
+    --model <a current Gemini model> "Say hello in five words."`
+  - Call 2: change `AGENTS.md` to BRAVO, then `--chat-id <id> "What is your codename, and what did
+    I ask first?"`
+  - Call 3: `--chat-id does-not-exist`.
+  - Record:
+    - stdout and stderr shapes and exit codes;
+    - whether the chat is remembered;
+    - whether the prompt edit applies;
+    - the missing-chat stderr text.
+  - Also record:
+    - from `messages.jsonl`, whether calls 1–2 used any tool;
+    - how long the process takes to exit.
+  - Budget: 3 calls. Decision rule: if stdout is not just the reply, or no `chat_id` line
+    appears, stop and return to AR.
+
+### 2. Adapter and wiring
+
+- [ ] `src/adapters/agent-cli.ts` per decisions; `SendInput.id`; the runner passes `id`.
+- [ ] `src/config.ts`: the `agent-cli` provider, its `model` and id checks, and the wording of the
+      Ollama refusal. `src/init.ts`: the provider hint.
+- [ ] `src/run-world.ts`: the factory entry, using the state folder.
+- [ ] `src/state.ts`: expose the state folder for agent-cli workspaces.
+- [ ] Tests (`test/adapters.test.ts`, with a fake `agent-cli` script):
+  - a new chat saves the `chat_id`, and a resume passes `--chat-id`;
+  - `AGENTS.md` holds the current prompt;
+  - the flags include `--tool-permission read`, `--web-search false` and the
+    `--provider`/`--model` split;
+  - the environment holds the selected provider's key, `AGENT_CLI_GLOBAL_SKILLS=false`, and no
+    other provider's key or other `AGENT_CLI_*` variable;
+  - a missing key is `AGENT_CLI_KEY_MISSING` and nothing is spawned;
+  - an oversized text is `TURN_TOO_LARGE`; the text follows `--`;
+  - a missing chat is `SessionLost`; a non-zero exit is `GENERATION_FAILED`;
+  - no `chat_id` line is `INVALID_PROTOCOL`; empty stdout is `EMPTY_OUTPUT`;
+  - a timeout kills the process.
+- [ ] Config tests:
+  - accepted: `agent-cli` with `google/x` or `openai`, or with no model;
+  - refused: `google` alone, `xai/x`, and an id such as `../x`.
+- [ ] Runner test with the real agent-cli adapter and a fake `agent-cli` binary. `test/helpers.ts`
+      `runWorld` gains an `agent-cli` entry. A two-message run checks:
+  - the workspace path and `AGENTS.md`;
+  - that the `chat_id` is saved and resumed.
+
+### 3. Docs
+
+- [ ] `.docs/llm-router.md`:
+  - Configuration: `agent-cli`, the `model` form and `AGENT_CLI_BIN`.
+  - Backends: the agent-cli entry, with its workspace, flags, the variables it gets, read-only
+    tools and its cost.
+  - Fix the "never reach them" key sentence and the text-only sentence.
+  - State the prompt-edit rule per backend.
+  - State the history cost, the oversized-chat recovery and process-list visibility.
+- [ ] `README.md` requirements; a one-line note on `req-lighter-sessions.md`'s provider list.
+
+## AR results
+
+- Round 1 blocked:
+  - **B1:** `web_fetch` is open to any URL under `read`. The text is corrected; the decision is the
+    user's.
+  - **B2:** `google` alone fails every turn. Fixed: only `openai` may omit a model.
+- Round 1 suggestions adopted:
+  - `--` before the text; `TURN_TOO_LARGE`; `AGENT_CLI_GLOBAL_SKILLS=false`;
+  - the id check; the key pre-check; provider list cut to three;
+  - a real-adapter runner test; a `messages.jsonl` live check;
+  - the per-backend prompt rule, cost docs and stale hints.
+
+## Validation
+
+- `npm test`; `npm run size`.
+- Live E2E: `.docs/tests/test-agent-cli-provider.md`.
