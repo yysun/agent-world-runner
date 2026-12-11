@@ -1,15 +1,19 @@
-# llm-router
+# agent-world-runner
 
-Runs an [agent-world-skill](../../agent-world-skill) world from the command line, or serves it to a
-chat UI as an OpenAI-compatible endpoint, with each agent on
-a Claude subscription (Claude Code CLI), a ChatGPT subscription (Codex CLI) or the user's own
-agent-cli (billed to an API key).
-agent-world-skill's router decides who speaks next (workflow graph, `@mention` rules, fan-in,
-stop token, blocks); llm-router only executes the turns it returns. Each agent's history and memory
-live in its backend session; llm-router stores only which session that is.
+Renamed from llm-router on 2026-12-11 (see [Moving a world from llm-router](#moving-a-world-from-llm-router)).
 
-Tested against agent-world-skill commit `eca0139` (needed for runs to end when a model drops the
-stop token), Claude Code 2.1.332, codex-cli 0.174.0, agent-cli 0.1.0 (live with azure/gpt-6-luna
+Runs an agent-world world from the command line, or serves it to a chat UI as an OpenAI-compatible
+endpoint, with each agent on a Claude subscription (Claude Code CLI), a ChatGPT subscription (Codex
+CLI) or the user's own agent-cli (billed to an API key). It needs nothing but this repository and
+Node.
+
+The router decides who speaks next (workflow graph, `@mention` rules, fan-in, stop token, blocks);
+the runner only executes the turns it returns. The router is `src/router/agent-world-router.cjs`, a
+copy of agent-world-skill's router at commit `0bcbe89` that this project now owns, and the runner
+calls it in-process (no subprocess, no handoff files). Each agent's history and memory live in its
+backend session; the runner stores only which session that is.
+
+Tested with Claude Code 2.1.332, codex-cli 0.174.0, agent-cli 0.1.0 (live with azure/gpt-6-luna
 and ollama/gemma4:e4b), Node 22.23.
 
 ## Usage
@@ -18,20 +22,21 @@ Run from a folder that holds `.agent-world/world.json` (or pass `--world <dir>`;
 before or after the command word):
 
 ```bash
-node /path/to/llm-router/src/cli.ts "Should small teams adopt monorepos?"
+node /path/to/agent-world-runner/src/cli.ts "Should small teams adopt monorepos?"
 ```
 
 ```bash
-node /path/to/llm-router/src/cli.ts --reset
+node /path/to/agent-world-runner/src/cli.ts --reset
 ```
 
 - Agent messages print to stdout as `@<agent> (<provider>/<model>):`; the router's final content
   prints after `== done ==`. Notices and errors go to stderr, along with one
   `… @<agent> (<provider>/<model>) is working` line as each backend turn starts.
-- A run finishes when a reply carries the stop token, or (agent-world-skill router `eca0139` or
-  later) when a workflow's last step, one declared with no outgoing edges, replies while nothing
+- A run finishes when a reply carries the stop token, or when a workflow's last step, one declared with no outgoing edges, replies while nothing
   else in the run is pending or blocked and no other last step has replied, so a model that drops
-  the token still finishes the run. State-machine and free-mention worlds still need the token.
+  the token still finishes the run. State-machine and free-mention worlds still need the token. A
+  stop token does not complete a run that still has a pending routing error (new with router
+  `0bcbe89`; the earlier pinned `eca0139` completed it).
 - If a run settles without a final answer (a reply that is not from a last step mentioned no one,
   several last steps replied, or a join is waiting for a lane that never ran), a notice says `run ended without a final answer` and names the agent
   of the last reply. Only the new message's own run counts: an earlier run finished during
@@ -42,19 +47,19 @@ node /path/to/llm-router/src/cli.ts --reset
   Anything else is a message. A one-word message close to a command (one letter away, or two when
   both the word and the command have five letters or more, from `serve`, `chat`, `init` or `reset`; for example `server`,
   `chats`, `int`, `reset`), alone or followed only by options or a pattern id, is refused with a
-  "did you mean" hint and never sent. Longer unquoted messages run (`llm-router what is a
-  monorepo`); a message starting with a command word must be quoted (`llm-router "serve me a
+  "did you mean" hint and never sent. Longer unquoted messages run (`agent-world-runner what is a
+  monorepo`); a message starting with a command word must be quoted (`agent-world-runner "serve me a
   plan"`). An option the command does not take (`chat --port 1`) prints usage and exits 1.
 - Exit codes: `0` done or settled idle, `2` blocked by the workflow, `1` any error.
-- `LLM_ROUTER_DEBUG=1` prints each turn's text and session id to stderr.
-- `LLM_ROUTER_TURN_TIMEOUT_MS` sets the per-turn timeout (default 10 minutes).
+- `AGENT_WORLD_RUNNER_DEBUG=1` prints each turn's text and session id to stderr.
+- `AGENT_WORLD_RUNNER_TURN_TIMEOUT_MS` sets the per-turn timeout (default 10 minutes).
 - Node ≥ 22.18 runs the TypeScript sources directly. Run from a clone (or `npm link`); Node does not
   strip types for files installed under `node_modules`.
 
 ## Serving an OpenAI-compatible endpoint
 
 ```bash
-LLM_ROUTER_API_KEY=some-secret node /path/to/llm-router/src/cli.ts serve --world examples/debate --port 8787
+node /path/to/agent-world-runner/src/cli.ts serve --world examples/debate --port 8787
 ```
 
 - Listens on `127.0.0.1` only (default port 8787; `--world` can repeat). Each world is a model named
@@ -69,8 +74,10 @@ LLM_ROUTER_API_KEY=some-secret node /path/to/llm-router/src/cli.ts serve --world
   (if a command-line run takes it while a request waits, the reply says so in its text).
   Closing the request (the UI's stop button) aborts the run; its unfinished turn is finished at the
   start of the next reply.
-- `LLM_ROUTER_API_KEY` set → every request needs `Authorization: Bearer <key>`. Without it any local
-  process can use your subscriptions and agent-cli API keys (a warning says so). Requests whose `Host` is not `127.0.0.1`,
+- There is no API key: any `Authorization` header is ignored. **Any local process, and any Docker
+  container that can reach `host.docker.internal`, can run the served worlds on your Claude and
+  ChatGPT subscriptions and your agent-cli API keys.** Serve only while you trust what runs on the
+  machine. Requests whose `Host` is not `127.0.0.1`,
   `localhost`, `[::1]` or `host.docker.internal` with the server's port, or whose body is not
   `application/json`, are refused, so web pages cannot reach the endpoint.
 - Ctrl-C (or SIGTERM) stops runs and backends; unfinished turns resume on the next request. A second
@@ -79,8 +86,8 @@ LLM_ROUTER_API_KEY=some-secret node /path/to/llm-router/src/cli.ts serve --world
 Connecting a UI (try a scratch copy of a world first, since every request enters agent memory):
 
 - Base URL `http://127.0.0.1:8787/v1`; from a container on Docker Desktop (macOS, Windows)
-  `http://host.docker.internal:8787/v1` (not Docker Engine on Linux). API key: the value of
-  `LLM_ROUTER_API_KEY`, or any text when unset.
+  `http://host.docker.internal:8787/v1` (not Docker Engine on Linux). API key: any text
+  (it is ignored).
 - Turn off side requests that would each run the workflow: title, tag and follow-up generation
   (Open WebUI: Admin → Settings → Interface; LibreChat: `titleConvo: false` on the endpoint).
 - One conversation per world: the UI's separate chats all continue the same agent sessions, and
@@ -91,10 +98,10 @@ Connecting a UI (try a scratch copy of a world first, since every request enters
 ## Chat
 
 ```bash
-node /path/to/llm-router/src/cli.ts chat --world examples/debate
+node /path/to/agent-world-runner/src/cli.ts chat --world examples/debate
 ```
 
-Each line typed is one message, run exactly like `llm-router "<message>"`, so agents continue
+Each line typed is one message, run exactly like `agent-world-runner "<message>"`, so agents continue
 their sessions across lines. The world's lock is held only while a message runs; `serve` or a
 command run can use the world between messages. A bad world fails at startup (exit 1); a blocked
 run, a backend error or a locked world prints the reason and the chat continues.
@@ -104,21 +111,19 @@ run, a backend error or a locked world prints the reason and the chat continues.
 - Ctrl-C stops the running message and kills its backend CLIs; unfinished turns resume with the
   next message. A second Ctrl-C while it is still stopping exits at once (130). Ctrl-C at an empty
   prompt ends the chat; on a partly typed line it clears the line.
-- Piped input works (no prompt is shown): `printf 'First\nSecond\n' | llm-router chat`.
+- Piped input works (no prompt is shown): `printf 'First\nSecond\n' | agent-world-runner chat`.
 
 ## Creating a world
 
 ```bash
-node /path/to/llm-router/src/cli.ts init direct-handoff --dir my-world
+node /path/to/agent-world-runner/src/cli.ts init direct-handoff --dir my-world
 ```
 
 `init` with no pattern lists the ten patterns: broadcast, direct-handoff, multi-agent-fan-out,
 fan-in-collector, sequential-pipeline, intent-router, fsm-state-token, debate-ping-pong-loop,
 orchestrator-worker and free-mention. It writes `.agent-world/world.json` (world id from the folder
-name), each agent's prompt, `world.eval.md` (routing cases for agent-world-skill's eval script) and
-`llm-router.json` with every agent on `claude`; edit the file to use other backends. The router path
-is `AGENT_WORLD_ROUTER` when set, else a sibling `agent-world-skill` checkout when one exists.
-It refuses (exit 1, nothing written) when `.agent-world/` or `llm-router.json` already exists.
+name), each agent's prompt and `agent-world-runner.json` with every agent on `claude`; edit the
+file to use other backends. It refuses (exit 1, nothing written) when `.agent-world/` or `agent-world-runner.json` already exists.
 
 - Generated prompts tell each agent its role, task and handoff, to start each handoff on its own
   line with the `@mention`, that it has no tools, and either the stop token (agents that finish the
@@ -129,16 +134,14 @@ It refuses (exit 1, nothing written) when `.agent-world/` or `llm-router.json` a
   another. Mentioning `@researcher` and `@analyst` on separate lines runs both lanes at once; if
   the analyst finishes first, it runs once more after the researcher's handoff, an extra turn,
   before the collector.
-- Custom graphs and per-agent backend choice are not part of `init`; edit the generated files
-  (agent-world-skill's Studio edits worlds too).
+- Custom graphs and per-agent backend choice are not part of `init`; edit the generated files.
 
 ## Configuration
 
-`llm-router.json` next to `.agent-world/`:
+`agent-world-runner.json` next to `.agent-world/`:
 
 ```json
 {
-  "router": "../agent-world-skill/skills/agent-world/scripts/agent-world-router.js",
   "agents": {
     "pro": {"provider": "claude", "model": "sonnet"},
     "con": {"provider": "codex"},
@@ -147,7 +150,7 @@ It refuses (exit 1, nothing written) when `.agent-world/` or `llm-router.json` a
 }
 ```
 
-- `router` is resolved from the world folder; `AGENT_WORLD_ROUTER` is used when it is absent.
+- A `router` entry left from llm-router is ignored.
 - Every agent in `world.json` needs an entry, checked before anything runs. Keys are agent ids;
   display names (`agents.<id>.name`) are mapped back to ids.
 - `provider` is `claude`, `codex` or `agent-cli`. `ollama` is refused (no longer supported); use
@@ -178,7 +181,7 @@ It refuses (exit 1, nothing written) when `.agent-world/` or `llm-router.json` a
   plugins, MCP, …), read-only sandbox, approvals never. Runs only with a ChatGPT account. The system
   prompt is sent only when the thread starts (Codex keeps it); the model is sent on every turn.
 - **agent-cli** (the user's own CLI): one `agent-cli` process per turn, in the agent's own workspace
-  `.llm-router/agent-cli/<id>/`, with `--stream-off --tool-permission read --web-search false`.
+  `.agent-world-runner/agent-cli/<id>/`, with `--stream-off --tool-permission read --web-search false`.
   - The system prompt is written to the workspace's `AGENTS.md` before every turn. agent-cli adds
     it after its own built-in prompt and rebuilds both every turn, so an edited prompt applies on
     the next turn, in the same chat.
@@ -205,7 +208,7 @@ It refuses (exit 1, nothing written) when `.agent-world/` or `llm-router.json` a
 ## Sessions and memory
 
 - An agent's first turn starts a session; later turns, runs and command invocations continue it.
-- The backends keep each session's history and memory. llm-router stores only the provider and
+- The backends keep each session's history and memory. agent-world-runner stores only the provider and
   session id per agent, and resuming a session keeps the backend's prompt cache warm.
 - A continued session receives the router's scoped context messages after the agent's own last
   message, or the whole scoped context when the agent has no message in it (its first turn of a
@@ -221,21 +224,21 @@ It refuses (exit 1, nothing written) when `.agent-world/` or `llm-router.json` a
   agent sends no model on resume, so the thread most likely keeps its previous one.
 - A Claude Code or Codex session keeps the system prompt it started with; an edited prompt does
   not restart it. agent-cli applies an edited prompt on the next turn in the same chat. To apply an edited prompt, remove that agent's entry from
-  `.llm-router/sessions.json` between runs (a running run rewrites the file). The agent then starts
+  `.agent-world-runner/sessions.json` between runs (a running run rewrites the file). The agent then starts
   a new session with the new prompt, without its earlier memory.
 - A changed provider starts a new session, with the notice `@<agent> backend changed`.
 - If the backend no longer has the session (Claude "No conversation found…", Codex "no rollout found
-  for thread id…", agent-cli "Missing chat session file…"), llm-router starts a new one, sends the full
+  for thread id…", agent-cli "Missing chat session file…"), agent-world-runner starts a new one, sends the full
   scoped context and prints `@<agent> lost its earlier memory`. Other failures keep the session.
 - The router's context is per run; with `contextScope: global`, messages beyond `contextLimit` that
   arrive between two turns of an agent are never delivered (router behaviour).
 - Claude and Codex sessions persist in the CLIs' own stores, so they appear in Claude's `/resume`
-  list and Codex's thread list (cwd `.llm-router/workdir`). agent-cli chats live in the agent's
-  workspace, `.llm-router/agent-cli/<id>/.agent-world/chats/<chat id>/`.
+  list and Codex's thread list (cwd `.agent-world-runner/workdir`). agent-cli chats live in the agent's
+  workspace, `.agent-world-runner/agent-cli/<id>/.agent-world/chats/<chat id>/`.
 
 ## Recovery and state
 
-State lives in `<world>/.llm-router/` (safe to delete; deleting `sessions.json` forgets agent memory):
+State lives in `<world>/.agent-world-runner/` (safe to delete; deleting `sessions.json` forgets agent memory):
 
 - `lock` — one run per world at a time; a second command run is refused (the server queues its own
   requests and refuses with 409 while a command run holds it).
@@ -253,5 +256,24 @@ saved turns the router no longer has pending (notice), finishes the rest (a save
 completed without calling the backend again), lets that earlier run settle, and only then sends the
 new message. If the earlier run still has pending work, the router adds the new message to it. If
 recovery fails, the new message is not sent; send it again. `--reset` clears the router's run state
-and `inflight/` but keeps agent sessions. Recovery reads the router's `state` command, an
-undocumented compatibility output pinned by the tested router commit.
+and `inflight/` but keeps agent sessions. Recovery reads the router's state through the same in-process
+call.
+
+## Moving a world from llm-router
+
+A world made by llm-router has `llm-router.json` and `.llm-router/`. The runner refuses it with an
+error that names the fix. Move it once, from the world folder:
+
+```bash
+mv llm-router.json agent-world-runner.json
+```
+
+```bash
+mv .llm-router .agent-world-runner
+```
+
+Codex and agent-cli agents keep their sessions. Claude agents start with no memory and print
+`@<agent> lost its earlier memory` on their next turn: Claude Code keeps sessions by working folder,
+and that folder (`.agent-world-runner/workdir`) moved. The world's transcript and routing state in
+`.agent-world/` are unchanged. `LLM_ROUTER_*` environment variables are no longer read; use
+`AGENT_WORLD_RUNNER_DEBUG` and `AGENT_WORLD_RUNNER_TURN_TIMEOUT_MS`.
