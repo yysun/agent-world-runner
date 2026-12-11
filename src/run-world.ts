@@ -32,7 +32,7 @@ export const terminalOutput = (): Output => ({
 export function openWorld(dir: string, options: {adapters?: AdapterFactory} = {}) {
   const config = loadConfig(dir), state = openState(dir);
   const release = state.acquireLock();
-  const router = createRouterClient(dir, config.router);
+  const router = createRouterClient(dir);
   return {
     config, release,
     run: (message: string, output: Output, signal?: AbortSignal) => run({config, state, router, output, message, signal,

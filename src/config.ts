@@ -5,7 +5,7 @@ import path from 'node:path';
 
 export type Provider = 'claude' | 'codex' | 'agent-cli';
 export type AgentConfig = {provider: Provider; model?: string};
-export type Config = {world: string; router: string; agents: Record<string, AgentConfig>; names: Record<string, string>};
+export type Config = {world: string; agents: Record<string, AgentConfig>; names: Record<string, string>};
 
 export class ConfigError extends Error {}
 const providers = ['claude', 'codex', 'agent-cli'];
@@ -25,11 +25,9 @@ function readJson(file: string): any {
   catch (error) { throw new ConfigError(`cannot read ${file}: ${(error as Error).message}`); }
 }
 
-export function loadConfig(world: string, env: NodeJS.ProcessEnv = process.env): Config {
+export function loadConfig(world: string): Config {
   const raw = readJson(path.join(world, 'llm-router.json'));
   const worldJson = readJson(path.join(world, '.agent-world', 'world.json'));
-  const routerPath = raw.router || env.AGENT_WORLD_ROUTER;
-  if (typeof routerPath !== 'string' || !routerPath) throw new ConfigError('llm-router.json needs "router" (or set AGENT_WORLD_ROUTER)');
   const agents: Record<string, AgentConfig> = {}, names: Record<string, string> = {};
   for (const [id, agent] of Object.entries<any>(worldJson.agents || {})) {
     names[id.toLowerCase()] = id;
@@ -49,7 +47,7 @@ export function loadConfig(world: string, env: NodeJS.ProcessEnv = process.env):
     agents[id] = {provider: entry.provider, model: entry.model};
   }
   if (!Object.keys(agents).length) throw new ConfigError('world.json defines no agents');
-  return {world, router: path.resolve(world, routerPath), agents, names};
+  return {world, agents, names};
 }
 
 // The router names agents by display name when one is set; config and sessions are keyed by id.

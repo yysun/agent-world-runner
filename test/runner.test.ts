@@ -1,6 +1,6 @@
 // Runner integration tests: the real agent-world-skill router, fixture worlds and scripted fake backends.
 import assert from 'node:assert/strict';
-import {execFileSync, spawnSync} from 'node:child_process';
+import {spawnSync} from 'node:child_process';
 import {existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync} from 'node:fs';
 import path from 'node:path';
 import {test} from 'node:test';
@@ -130,17 +130,18 @@ test('a stale saved turn is dropped with a notice and the run proceeds', async (
   const dir = makeWorld('debate');
   const fake = fakeBackend({...debate, con: [new BackendError('TIMEOUT'), ...debate.con]});
   assert.equal((await runWorld(dir, 'Question', fake.adapter)).code, 1);
-  await createRouterClient(dir, loadConfig(dir).router).reset(); // an outside raw reset
+  await createRouterClient(dir).reset(); // an outside raw reset
   const next = await runWorld(dir, 'Fresh question', fake.adapter);
   assert.equal(next.code, 0, next.text);
   assert.match(next.text, /dropping saved turn turn_0002 of @con/);
 });
 
 test('a router failure exits 1 and says the message was not sent', async () => {
-  const dir = makeWorld('debate', (_world, config) => { config.router = path.join(repo, 'test/fixtures/failing-router.js'); });
+  const dir = makeWorld('debate');
+  writeFileSync(path.join(dir, '.agent-world/agent-world-state.json'), '{ not json');
   const result = await runWorld(dir, 'Question', fakeBackend(debate).adapter);
   assert.equal(result.code, 1);
-  assert.match(result.text, /router failed: state file corrupt.*not sent/);
+  assert.match(result.text, /router failed: .*not sent/);
 });
 
 test('every world agent must be configured; display names map to ids', async () => {
@@ -304,6 +305,5 @@ test('llm-router --reset clears saved turns and keeps sessions', async () => {
   assert.equal(out.status, 0, out.stderr);
   assert.deepEqual(inflight(dir), []);
   assert.deepEqual(sessionsOf(dir), sessions);
-  const routerState = execFileSync(process.execPath, [loadConfig(dir).router, 'state'], {cwd: dir, encoding: 'utf8'});
-  assert.equal(JSON.parse(routerState).pendingTurns.length, 0);
+  assert.equal((await createRouterClient(dir).state()).pendingTurns.length, 0);
 });

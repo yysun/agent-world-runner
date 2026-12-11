@@ -1,22 +1,48 @@
-// `llm-router init` tests: every canonical pattern is generated, then proved with agent-world-skill's
-// own schema and deterministic eval script, and run end to end from a plain chat message with
-// scripted fake backends on the real router. The skill clone (and its installed ajv) must be present.
+// `llm-router init` tests: every canonical pattern is generated, loaded by the router, proved with
+// its routing cases run against the router, and run end to end from a plain chat message with
+// scripted fake backends.
 import assert from 'node:assert/strict';
-import {spawnSync} from 'node:child_process';
-import {existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync} from 'node:fs';
-import {createRequire} from 'node:module';
+import {existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import path from 'node:path';
 import {test} from 'node:test';
 import {init, worldId} from '../src/init.ts';
 import {startServer} from '../src/server.ts';
 import {patterns} from '../src/templates/patterns.ts';
-import {ROUTER, fakeBackend, runWorld} from './helpers.ts';
+import {loadConfig as routerLoadConfig, route} from '../src/router/agent-world-router.cjs';
+import {fakeBackend, runWorld} from './helpers.ts';
 
-const skillDir = path.resolve(path.dirname(ROUTER), '..'); // <clone>/skills/agent-world
-const evalScript = path.join(skillDir, 'scripts/agent-world-eval.js');
 const ids = Object.keys(patterns);
-const env = {...process.env, AGENT_WORLD_ROUTER: ROUTER};
+
+// Runs one pattern routing case on a scratch state file: reset, the `given` steps, an optional
+// `input` step, an optional `complete`, then checks `expect` (type, agent, workflowNode, code). A complete step needs a pending
+// agent_instruction, and its `agent`, when given, must be the pending one.
+function runCase(configPath: string, item: any): string | undefined {
+  const scratch = mkdtempSync(path.join(tmpdir(), 'llm-router-case-')), statePath = path.join(scratch, 'state.json');
+  const call = (request: object) => route({configPath, statePath, ...request} as any);
+  const describe = (r: any) => r ? `type=${r.type} agent=${r.agent ?? '-'} node=${r.workflow?.node ?? '-'} code=${r.code ?? '-'}` : '(none)';
+  const complete = (step: any, current: any) => {
+    if (current?.type !== 'agent_instruction') throw new Error(`complete needs a pending turn, got ${describe(current)}`);
+    if (step.agent && current.agent !== step.agent) throw new Error(`expected pending @${step.agent}, got ${describe(current)}`);
+    return call({command: 'complete', turnId: current.turnId, content: step.content});
+  };
+  try {
+    call({command: 'reset'});
+    let current: any;
+    const step = (s: any) => { current = s.command === 'user' ? call({command: 'user', content: s.content}) : complete(s, current); };
+    for (const s of item.given || []) step(s);
+    if (item.input) step(item.input);
+    if (item.complete) current = complete(item.complete, current);
+    const expect = item.expect || {};
+    for (const [key, actual] of [['type', current?.type], ['agent', current?.agent], ['workflowNode', current?.workflow?.node], ['code', current?.code]]) {
+      if (expect[key as string] !== undefined && expect[key as string] !== actual) return `${item.name}: expected ${key} ${expect[key as string]}, got ${describe(current)}`;
+    }
+  } catch (error) {
+    return `${item.name}: ${(error as Error).message}`;
+  } finally {
+    rmSync(scratch, {recursive: true, force: true});
+  }
+}
 
 function quietly<T>(fn: () => T): {value: T; out: string} {
   const log = console.log, error = console.error;
@@ -27,7 +53,7 @@ function quietly<T>(fn: () => T): {value: T; out: string} {
 const fresh = (name = 'demo') => path.join(mkdtempSync(path.join(tmpdir(), 'llm-router-init-')), name);
 function generate(id: string): string {
   const dir = fresh(id);
-  assert.equal(quietly(() => init(id, dir, env)).value, 0, id);
+  assert.equal(quietly(() => init(id, dir)).value, 0, id);
   return dir;
 }
 
@@ -62,22 +88,17 @@ test('the ten canonical patterns are offered', () => {
 });
 
 for (const id of ids) {
-  test(`${id}: passes the skill's schema and eval, and a plain message runs to done`, async () => {
-    const dir = generate(id);
-    const world = JSON.parse(readFileSync(path.join(dir, '.agent-world/world.json'), 'utf8'));
-    const skillRequire = createRequire(path.join(skillDir, '../../package.json'));
-    let Ajv;
-    try { Ajv = skillRequire('ajv/dist/2020'); } catch { assert.fail(`ajv is not installed in the agent-world-skill clone (${skillDir}); run npm install there`); }
-    const validate = new Ajv({strict: false}).compile(JSON.parse(readFileSync(path.join(skillDir, 'world.schema.json'), 'utf8')));
-    assert.ok(validate(world), JSON.stringify(validate.errors));
+  test(`${id}: the router loads it, its routing cases pass, and a plain message runs to done`, async () => {
+    const dir = generate(id), worldFile = path.join(dir, '.agent-world/world.json');
+    const world = JSON.parse(readFileSync(worldFile, 'utf8'));
+    assert.doesNotThrow(() => routerLoadConfig(worldFile));
     assert.equal(world.workflow.type, id);
     assert.equal(world.world.id, worldId(dir));
     assert.equal(Boolean(world.workflow.parallelDispatch), ['broadcast', 'multi-agent-fan-out', 'fan-in-collector', 'orchestrator-worker'].includes(id));
 
-    const evaluated = spawnSync(process.execPath, [evalScript], {cwd: dir, encoding: 'utf8'});
-    const report = readFileSync(path.join(dir, '.agent-world/eval-runs/latest.md'), 'utf8');
-    assert.equal(evaluated.status, 0, report);
-    assert.match(report, /Result: PASS/);
+    assert.ok(patterns[id].cases.length > 0, 'a pattern needs routing cases');
+    assert.deepEqual(patterns[id].cases.map(item => runCase(worldFile, item)).filter(Boolean), []);
+    assert.equal(existsSync(path.join(dir, '.agent-world/world.eval.md')), false);
 
     const stoppers = Object.keys(patterns[id].agents).filter(agent => patterns[id].agents[agent].stops);
     assert.ok(stoppers.length > 0, 'a pattern needs an agent that ends the run');
@@ -87,7 +108,7 @@ for (const id of ids) {
       assert.match(text, new RegExp(`You are @${agent},`));
     }
     const config = JSON.parse(readFileSync(path.join(dir, 'llm-router.json'), 'utf8'));
-    assert.equal(config.router, ROUTER);
+    assert.equal(config.router, undefined);
     assert.deepEqual(Object.values(config.agents), Object.keys(patterns[id].agents).map(() => ({provider: 'claude'})));
 
     const fake = fakeBackend(happy[id]);
@@ -114,7 +135,7 @@ test('init refuses to overwrite and writes nothing', () => {
     mkdirSync(dir, {recursive: true});
     if (existing === '.agent-world') mkdirSync(path.join(dir, existing)); else writeFileSync(path.join(dir, existing), '{}');
     const before = readdirSync(dir, {recursive: true}).sort();
-    const {value, out} = quietly(() => init('direct-handoff', dir, env));
+    const {value, out} = quietly(() => init('direct-handoff', dir));
     assert.equal(value, 1);
     assert.match(out, /already exists; init never overwrites/);
     assert.deepEqual(readdirSync(dir, {recursive: true}).sort(), before);
@@ -124,7 +145,7 @@ test('init refuses to overwrite and writes nothing', () => {
 test('an unknown or missing pattern lists the patterns', () => {
   for (const pattern of ['custom-dag', 'toString', '__proto__', undefined]) {
     const dir = fresh();
-    const {value, out} = quietly(() => init(pattern, dir, env));
+    const {value, out} = quietly(() => init(pattern, dir));
     assert.equal(value, 1);
     for (const id of ids) assert.ok(out.includes(id), id);
     assert.equal(existsSync(dir), false);
@@ -134,12 +155,6 @@ test('an unknown or missing pattern lists the patterns', () => {
 test('world ids are the kebab-cased folder name, with a fallback', () => {
   assert.equal(worldId('/tmp/My Trip_Plans!'), 'my-trip-plans');
   assert.equal(worldId('/tmp/___'), 'world');
-});
-
-test('the router path comes from AGENT_WORLD_ROUTER when it is set', () => {
-  const custom = fresh();
-  quietly(() => init('direct-handoff', custom, {...process.env, AGENT_WORLD_ROUTER: '/opt/router.js'}));
-  assert.equal(JSON.parse(readFileSync(path.join(custom, 'llm-router.json'), 'utf8')).router, '/opt/router.js');
 });
 
 test('serve lists a generated world under its folder name', async () => {

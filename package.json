@@ -11,7 +11,7 @@
     "node": ">=22.18"
   },
   "scripts": {
-    "test": "node --test test/*.test.ts",
+    "test": "node --test test/*.test.ts test/*.test.cjs",
     "size": "echo core: && wc -l src/*.ts src/adapters/*.ts && echo templates: && wc -l src/templates/*.ts"
   },
   "license": "MIT"

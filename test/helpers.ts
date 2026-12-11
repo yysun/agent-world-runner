@@ -1,4 +1,4 @@
-// Test helpers: temp copies of fixture worlds wired to the real agent-world-skill router, and
+// Test helpers: temp copies of fixture worlds run on this project's router, and
 // scripted fake backends that identify the agent from its system prompt ("You are @<id>").
 import {chmodSync, cpSync, existsSync, mkdtempSync, readFileSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
@@ -11,7 +11,6 @@ import {run, type Output} from '../src/runner.ts';
 import {openState} from '../src/state.ts';
 
 export const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-export const ROUTER = process.env.AGENT_WORLD_ROUTER || path.resolve(repo, '../agent-world-skill/skills/agent-world/scripts/agent-world-router.js');
 
 export function makeWorld(source: 'debate' | 'fanout', edit?: (world: any, config: any) => void): string {
   const from = source === 'debate' ? path.join(repo, 'examples/debate') : path.join(repo, 'test/fixtures/fanout');
@@ -20,7 +19,6 @@ export function makeWorld(source: 'debate' | 'fanout', edit?: (world: any, confi
   cpSync(from, dir, {recursive: true, filter: file => !/[\\/](\.llm-router|handoffs)$|agent-world-state\.json$/.test(file)});
   const worldFile = path.join(dir, '.agent-world/world.json'), configFile = path.join(dir, 'llm-router.json');
   const world = JSON.parse(readFileSync(worldFile, 'utf8')), config = JSON.parse(readFileSync(configFile, 'utf8'));
-  config.router = ROUTER;
   edit?.(world, config);
   writeFileSync(worldFile, JSON.stringify(world, null, 2));
   writeFileSync(configFile, JSON.stringify(config, null, 2));
@@ -72,7 +70,7 @@ export async function runWorld(dir: string, message: string | undefined, adapter
     notice: text => lines.push(`notice: ${text}`), debug: () => undefined, final: text => lines.push(`final: ${text}`),
     working: (agent, label) => lines.push(`working: @${agent} (${label})`),
   };
-  const base = createRouterClient(dir, config.router);
+  const base = createRouterClient(dir);
   const router = wrapRouter ? wrapRouter(base) : base;
   const code = await run({config, state, router, output, message, signal, adapters: {claude: adapter, codex: adapter, 'agent-cli': adapter, ...extra}});
   return {code, lines, order, text: lines.join('\n'), state};

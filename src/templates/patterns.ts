@@ -1,14 +1,14 @@
-// The ten canonical agent-world-skill workflow patterns as data for `llm-router init`. Agents, context
-// scopes and parallelDispatch follow the skill's init-agent-world.md (commit 07a5415); every workflow
-// node id equals its agent id. `stops` marks the agents whose prompts end the run with the stop token
-// (it is not written to world.json). `cases` are the pattern's deterministic eval routing cases, using
-// only steps agent-world-eval.js supports: a user message, then completions of single pending turns.
+// The ten canonical agent-world workflow patterns as data for `llm-router init`. Agents, context
+// scopes and parallelDispatch came from agent-world-skill's init-agent-world.md (commit 07a5415); every
+// workflow node id equals its agent id. `stops` marks the agents whose prompts end the run with the
+// stop token (it is not written to world.json). `cases` are routing cases the init tests run against
+// the router: a user message, then completions of single pending turns, then the expected result.
 
 export type Scope = 'agent' | 'global';
 export type AgentSpec = {scope: Scope; role: string; task: string; handoff: string; stops?: boolean; requires?: string[]};
 export type Pattern = {
   description: string; turnLimit: number; parallel?: boolean; entry: string;
-  agents: Record<string, AgentSpec>; edges: Record<string, string[]>; cases: object[]; note?: string;
+  agents: Record<string, AgentSpec>; edges: Record<string, string[]>; cases: object[];
 };
 
 const user = (content = 'Plan a team offsite for twelve people.') => ({command: 'user', content});
@@ -34,7 +34,6 @@ export const patterns: Record<string, Pattern> = {
       {name: 'the collector waits for every lane', given: [user(), {agent: 'broadcaster', content: '@researcher\nFacts only.'}], complete: {agent: 'researcher', content: '@collector\nFacts.'}, expect: {type: 'idle'}},
       {name: 'a lane cannot hand off to another lane', given: [user(), {agent: 'broadcaster', content: '@researcher\nFacts only.'}], complete: {agent: 'researcher', content: '@planner\nPlan this.'}, expect: {type: 'blocked'}},
     ],
-    note: 'After a batch the eval harness cannot complete parallel turns, so "the collector runs after all lanes" is covered by llm-router\'s tests.',
   },
   'direct-handoff': {
     description: 'a sender briefs one receiver, who answers',
@@ -67,7 +66,6 @@ export const patterns: Record<string, Pattern> = {
       {name: 'one message queues both lanes', given: [user()], complete: {agent: 'lead', content: '@qa\nQuality.\n\n@security\nSecurity.'}, expect: {type: 'agent_instruction_batch'}},
       {name: 'the collector waits for both lanes', given: [user(), {agent: 'lead', content: '@qa\nQuality only.'}], complete: {agent: 'qa', content: '@collector\nQA notes.'}, expect: {type: 'idle'}},
     ],
-    note: 'After a batch the eval harness cannot complete parallel turns, so "the collector runs after both lanes" is covered by llm-router\'s tests.',
   },
   'fan-in-collector': {
     description: 'researcher and analyst lanes report to a collector that needs both',
@@ -85,7 +83,6 @@ export const patterns: Record<string, Pattern> = {
       {name: 'the collector waits for the analyst', given: [user()], complete: {agent: 'researcher', content: '@collector\nFacts.'}, expect: {type: 'idle'}},
       {name: 'the collector runs after both lanes', given: [user(), {agent: 'researcher', content: '@analyst\nFacts.'}], complete: {agent: 'analyst', content: '@collector\nConclusions.'}, expect: {type: 'agent_instruction', agent: 'collector'}},
     ],
-    note: 'A plain message runs the lanes in sequence (researcher, analyst, collector). Mentioning @researcher and @analyst on separate lines runs them in parallel; if the analyst finishes first, it runs once more after the researcher before the collector.',
   },
   'sequential-pipeline': {
     description: 'intake, architect, builder, reviewer and final, in order',
@@ -176,7 +173,6 @@ export const patterns: Record<string, Pattern> = {
       {name: 'the orchestrator delegates to both workers', given: [user()], complete: {agent: 'orchestrator', content: '@worker_a\nPart A.\n\n@worker_b\nPart B.'}, expect: {type: 'agent_instruction_batch'}},
       {name: 'the synthesizer waits for both workers', given: [user(), {agent: 'orchestrator', content: '@worker_a\nPart A only.'}], complete: {agent: 'worker_a', content: '@synthesizer\nA.'}, expect: {type: 'idle'}},
     ],
-    note: 'After a batch the eval harness cannot complete parallel turns, so "the synthesizer merges after both workers" is covered by llm-router\'s tests.',
   },
   'free-mention': {
     description: 'no graph: coordinator, researcher and critic hand off to any peer',

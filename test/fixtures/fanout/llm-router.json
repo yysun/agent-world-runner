@@ -1,1 +1,1 @@
-{"router": "../../../agent-world-skill/skills/agent-world/scripts/agent-world-router.js", "agents": {"lead": {"provider": "claude"}, "a": {"provider": "codex"}, "b": {"provider": "codex"}, "collector": {"provider": "claude"}}}
+{"agents": {"lead": {"provider": "claude"}, "a": {"provider": "codex"}, "b": {"provider": "codex"}, "collector": {"provider": "claude"}}}
