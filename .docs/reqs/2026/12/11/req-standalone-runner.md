@@ -24,35 +24,35 @@ its docs are called agent-world-runner.
 
 ### No dependency on agent-world-skill
 
-- [ ] `init`, a one-shot run, `chat` and `serve` work in a checkout with no `agent-world-skill`
+- [x] `init`, a one-shot run, `chat` and `serve` work in a checkout with no `agent-world-skill`
       folder nearby and no `AGENT_WORLD_ROUTER` set. Routing comes from code in this repository.
-- [ ] The runner calls the routing code in-process: no router subprocess, and no request or result
+- [x] The runner calls the routing code in-process: no router subprocess, and no request or result
       files under `.agent-world/handoffs/`. Router failures still stop the run with the same
       messages users see today (configuration errors, unreadable world, unknown agent).
-- [ ] A world's config no longer needs a `router` entry. A `router` entry that is still present is
+- [x] A world's config no longer needs a `router` entry. A `router` entry that is still present is
       ignored.
-- [ ] `npm test` passes with no `agent-world-skill` folder present. The router's own tests run in
+- [x] `npm test` passes with no `agent-world-skill` folder present. The router's own tests run in
       this repository and prove that routing behaviour is unchanged.
-- [ ] No source file, test, README or living doc tells the user to clone agent-world-skill or to set
+- [x] No source file, test, README or living doc tells the user to clone agent-world-skill or to set
       a router path. The docs say once where the routing code came from (the skill commit) and that
       this project now owns its copy.
-- [ ] `init` no longer writes `world.eval.md`, and writes nothing else that only agent-world-skill's
+- [x] `init` no longer writes `world.eval.md`, and writes nothing else that only agent-world-skill's
       tools use.
 
 ### Name
 
-- [ ] The package, the command, the help text, the notices and errors, and the endpoint's
+- [x] The package, the command, the help text, the notices and errors, and the endpoint's
       `owned_by` say `agent-world-runner`, not `llm-router`.
-- [ ] The environment variables become `AGENT_WORLD_RUNNER_DEBUG` and
+- [x] The environment variables become `AGENT_WORLD_RUNNER_DEBUG` and
       `AGENT_WORLD_RUNNER_TURN_TIMEOUT_MS`.
-- [ ] `serve` has no API key: requests need no `Authorization` header, and one that is sent is
+- [x] `serve` has no API key: requests need no `Authorization` header, and one that is sent is
       ignored. The startup warning about a missing key is gone. The docs say plainly that any local
       process, or any Docker container that reaches `host.docker.internal`, can run the served worlds
       on the user's subscriptions and agent-cli API keys. The `Host`, localhost-only and content-type
       checks stay.
-- [ ] The living doc `.docs/llm-router.md` becomes `.docs/agent-world-runner.md`, with one line
+- [x] The living doc `.docs/llm-router.md` becomes `.docs/agent-world-runner.md`, with one line
       saying it was renamed from llm-router.
-- [ ] The world config is `agent-world-runner.json` and the runner's state folder is
+- [x] The world config is `agent-world-runner.json` and the runner's state folder is
       `.agent-world-runner/`. A world that still has only `llm-router.json` or `.llm-router/` is
       refused with an error naming the one-time `mv` that fixes it. The docs give both `mv` commands.
       After the move, Codex and agent-cli agents keep their sessions. Claude agents start fresh
@@ -61,9 +61,9 @@ its docs are called agent-world-runner.
 
 ### Unchanged
 
-- [ ] A `world.json` that runs today runs the same way after the change: same agents, same
+- [x] A `world.json` that runs today runs the same way after the change: same agents, same
       routing, same stop and block behaviour.
-- [ ] Providers (claude, codex, agent-cli), sessions, locking, recovery and the OpenAI-compatible
+- [x] Providers (claude, codex, agent-cli), sessions, locking, recovery and the OpenAI-compatible
       endpoint behave as they do today, except that the endpoint has no API key. Only their names
       change.
 
