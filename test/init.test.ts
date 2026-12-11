@@ -1,4 +1,4 @@
-// `llm-router init` tests: every canonical pattern is generated, loaded by the router, proved with
+// `agent-world-runner init` tests: every canonical pattern is generated, loaded by the router, proved with
 // its routing cases run against the router, and run end to end from a plain chat message with
 // scripted fake backends.
 import assert from 'node:assert/strict';
@@ -18,7 +18,7 @@ const ids = Object.keys(patterns);
 // `input` step, an optional `complete`, then checks `expect` (type, agent, workflowNode, code). A complete step needs a pending
 // agent_instruction, and its `agent`, when given, must be the pending one.
 function runCase(configPath: string, item: any): string | undefined {
-  const scratch = mkdtempSync(path.join(tmpdir(), 'llm-router-case-')), statePath = path.join(scratch, 'state.json');
+  const scratch = mkdtempSync(path.join(tmpdir(), 'agent-world-runner-case-')), statePath = path.join(scratch, 'state.json');
   const call = (request: object) => route({configPath, statePath, ...request} as any);
   const describe = (r: any) => r ? `type=${r.type} agent=${r.agent ?? '-'} node=${r.workflow?.node ?? '-'} code=${r.code ?? '-'}` : '(none)';
   const complete = (step: any, current: any) => {
@@ -50,7 +50,7 @@ function quietly<T>(fn: () => T): {value: T; out: string} {
   console.log = console.error = (...args: unknown[]) => { out += args.join(' ') + '\n'; };
   try { return {value: fn(), out}; } finally { console.log = log; console.error = error; }
 }
-const fresh = (name = 'demo') => path.join(mkdtempSync(path.join(tmpdir(), 'llm-router-init-')), name);
+const fresh = (name = 'demo') => path.join(mkdtempSync(path.join(tmpdir(), 'agent-world-runner-init-')), name);
 function generate(id: string): string {
   const dir = fresh(id);
   assert.equal(quietly(() => init(id, dir)).value, 0, id);
@@ -107,7 +107,7 @@ for (const id of ids) {
       assert.equal(text.includes('end your message with <world>pass</world>'), stoppers.includes(agent), `${agent} stop-token guidance`);
       assert.match(text, new RegExp(`You are @${agent},`));
     }
-    const config = JSON.parse(readFileSync(path.join(dir, 'llm-router.json'), 'utf8'));
+    const config = JSON.parse(readFileSync(path.join(dir, 'agent-world-runner.json'), 'utf8'));
     assert.equal(config.router, undefined);
     assert.deepEqual(Object.values(config.agents), Object.keys(patterns[id].agents).map(() => ({provider: 'claude'})));
 
@@ -130,7 +130,7 @@ for (const [id, {lanes, join, message}] of Object.entries(joins)) {
 }
 
 test('init refuses to overwrite and writes nothing', () => {
-  for (const existing of ['.agent-world', 'llm-router.json']) {
+  for (const existing of ['.agent-world', 'agent-world-runner.json']) {
     const dir = fresh();
     mkdirSync(dir, {recursive: true});
     if (existing === '.agent-world') mkdirSync(path.join(dir, existing)); else writeFileSync(path.join(dir, existing), '{}');

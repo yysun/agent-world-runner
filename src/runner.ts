@@ -1,7 +1,7 @@
-// Drives one llm-router command run: recover saved turns, send the user's message, follow router results.
+// Drives one agent-world-runner command run: recover saved turns, send the user's message, follow router results.
 // The router decides who speaks next; this loop only executes turns on each agent's backend session.
-// Backends keep each session's history and memory; llm-router stores only the provider and session id.
-// Every returned instruction is saved under .llm-router/inflight/ until the router accepts its
+// Backends keep each session's history and memory; agent-world-runner stores only the provider and session id.
+// Every returned instruction is saved under .agent-world-runner/inflight/ until the router accepts its
 // completion, so an interrupted run is finished by the next one instead of leaving the world stuck.
 import {agentId, type Config} from './config.ts';
 import {SessionLost, type Adapter} from './adapters/common.ts';
@@ -13,7 +13,7 @@ export type Output = {message(agent: string, label: string, text: string): void;
   working?(agent: string, label: string): void};
 export type RunOptions = {config: Config; state: State; router: RouterClient; adapters: Record<string, Adapter>; output: Output;
   message?: string; signal?: AbortSignal; timeoutMs?: number};
-const denial = {status: 'denied', summary: 'llm-router does not execute host actions'};
+const denial = {status: 'denied', summary: 'agent-world-runner does not execute host actions'};
 
 export async function run(options: RunOptions): Promise<number> {
   const {config, state, router, output} = options;
@@ -38,14 +38,14 @@ export async function run(options: RunOptions): Promise<number> {
       case 'agent_instruction_batch': return dispatch(result.turns || []);
       case 'host_action': {
         if (stopping) { output.notice(`@${result.requestedBy} asked for host action "${result.kind}"; left pending (the run is stopping)`); return; }
-        output.notice(`@${result.requestedBy} asked for host action "${result.kind}"; denied (llm-router does not run host actions)`);
+        output.notice(`@${result.requestedBy} asked for host action "${result.kind}"; denied (agent-world-runner does not run host actions)`);
         return handle(await router.completeAction(result.actionId, denial, result.responseContract));
       }
       case 'done': phase.outcome = 'done'; if (outcome !== 'stuck') outcome = 'done'; output.final(typeof result.final === 'string' ? result.final : JSON.stringify(result.final ?? '')); return;
       case 'blocked': phase.outcome = outcome = 'blocked'; output.notice(`blocked (${result.code}): ${result.reason}`); return;
       case 'idle': {
         const unknown = (result.awaitingTurns || []).filter((id: string) => !inProcess.has(id) && !state.hasInflight(id));
-        if (unknown.length) { phase.outcome = outcome = 'stuck'; output.notice(`router is waiting for turns this runner does not have (${unknown.join(', ')}); run llm-router --reset`); }
+        if (unknown.length) { phase.outcome = outcome = 'stuck'; output.notice(`router is waiting for turns this runner does not have (${unknown.join(', ')}); run agent-world-runner --reset`); }
         return;
       }
       default: throw new Error(`unexpected router result type "${result?.type}"`);

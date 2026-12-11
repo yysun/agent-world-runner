@@ -1,4 +1,4 @@
-// The ten canonical agent-world workflow patterns as data for `llm-router init`. Agents, context
+// The ten canonical agent-world workflow patterns as data for `agent-world-runner init`. Agents, context
 // scopes and parallelDispatch came from agent-world-skill's init-agent-world.md (commit 07a5415); every
 // workflow node id equals its agent id. `stops` marks the agents whose prompts end the run with the
 // stop token (it is not written to world.json). `cases` are routing cases the init tests run against

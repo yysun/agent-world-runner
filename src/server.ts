@@ -1,7 +1,7 @@
-// llm-router serve: an OpenAI-compatible chat-completions endpoint on 127.0.0.1 for chat UIs.
+// agent-world-runner serve: an OpenAI-compatible chat-completions endpoint on 127.0.0.1 for chat UIs.
 // Each world is a "model". Only the request's last user message is sent, because agents keep their
 // own memory; requests to one world run one at a time. Host and content-type checks keep web pages
-// out (DNS rebinding, cross-site posts); LLM_ROUTER_API_KEY optionally keeps other local processes out.
+// out (DNS rebinding, cross-site posts). There is no API key: any local process can use the endpoint.
 import {randomUUID} from 'node:crypto';
 import {readFileSync} from 'node:fs';
 import http from 'node:http';
@@ -12,7 +12,7 @@ import {openWorld, type AdapterFactory} from './run-world.ts';
 import type {Output} from './runner.ts';
 import {openState} from './state.ts';
 
-export type ServeOptions = {worlds: string[]; port: number; apiKey?: string; adapters?: AdapterFactory};
+export type ServeOptions = {worlds: string[]; port: number; adapters?: AdapterFactory};
 const hosts = new Set(['127.0.0.1', 'localhost', '[::1]', 'host.docker.internal']);
 const bodyLimit = 16 * 1024 * 1024;
 
@@ -65,10 +65,9 @@ export async function startServer(options: ServeOptions) {
   async function handle(req: http.IncomingMessage, res: http.ServerResponse) {
     const host = /^(.+):(\d+)$/.exec(String(req.headers.host || '').toLowerCase());
     if (!host || !hosts.has(host[1]) || Number(host[2]) !== port) throw new HttpError(403, 'forbidden', 'requests must address the loopback host');
-    if (options.apiKey && req.headers.authorization !== `Bearer ${options.apiKey}`) throw new HttpError(401, 'invalid_api_key', 'missing or incorrect API key');
     const route = `${req.method} ${new URL(req.url || '/', 'http://x').pathname.replace(/\/+$/, '')}`;
     if (route === 'GET /v1/models') {
-      sendJson(res, 200, {object: 'list', data: [...worlds.keys()].map(id => ({id, object: 'model', created, owned_by: 'llm-router'}))});
+      sendJson(res, 200, {object: 'list', data: [...worlds.keys()].map(id => ({id, object: 'model', created, owned_by: 'agent-world-runner'}))});
       return;
     }
     if (route !== 'POST /v1/chat/completions') throw new HttpError(404, 'not_found', `no route ${route}`);
@@ -79,7 +78,7 @@ export async function startServer(options: ServeOptions) {
     if (!world) throw new HttpError(404, 'model_not_found', `no world named "${model}"`);
     const message = lastUserText(body), stream = body.stream === true;
     const holder = openState(world.dir).lockHolder();
-    if (holder) throw new HttpError(409, 'world_locked', `world "${model}" is in use by another llm-router run (pid ${holder})`);
+    if (holder) throw new HttpError(409, 'world_locked', `world "${model}" is in use by another agent-world-runner run (pid ${holder})`);
 
     const controller = new AbortController(), id = `chatcmpl-${randomUUID()}`, now = Math.floor(Date.now() / 1000);
     res.on('close', () => { if (!res.writableEnded) controller.abort(); });

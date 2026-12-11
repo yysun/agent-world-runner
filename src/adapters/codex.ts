@@ -56,7 +56,7 @@ export function createCodexAdapter(options: {workdir: string; env?: NodeJS.Proce
           }
         });
         void (async () => {
-          await call('initialize', {clientInfo: {name: 'llm_router', version: '0.1.0'}});
+          await call('initialize', {clientInfo: {name: 'agent_world_runner', version: '0.1.0'}});
           send({method: 'initialized', params: {}});
           const account = await call('account/read', {refreshToken: false});
           if (account.account?.type !== 'chatgpt') throw new BackendError('CHATGPT_LOGIN_REQUIRED');

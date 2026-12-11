@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// llm-router command: run an agent-world world's workflow with agents on Claude Code, Codex or agent-cli sessions.
+// agent-world-runner command: run an agent-world world's workflow with agents on Claude Code, Codex or agent-cli sessions.
 // The command word is the first argument that is not an option or an option's value, so `--world`
 // may come first. A lone word that looks like a mistyped command (`server`, `chats`) is refused rather
 // than sent to the agents as a message, because sending it spends real model turns.
@@ -12,12 +12,12 @@ import {startServer} from './server.ts';
 import {patterns} from './templates/patterns.ts';
 
 const usage = `usage:
-  llm-router [--world <dir>] "<message>"          send a message and run until the workflow settles
-  llm-router [--world <dir>] --reset              clear the router's run state and saved turns (keeps sessions)
-  llm-router chat [--world <dir>]                 talk to a world, one message per line
-  llm-router init <pattern> [--dir <dir>]         create a world from a workflow pattern (run without one to list them)
-  llm-router serve --world <dir> [--world <dir> ...] [--port <n>]   OpenAI-compatible endpoint on 127.0.0.1
-  llm-router help                                 show this help`;
+  agent-world-runner [--world <dir>] "<message>"          send a message and run until the workflow settles
+  agent-world-runner [--world <dir>] --reset              clear the router's run state and saved turns (keeps sessions)
+  agent-world-runner chat [--world <dir>]                 talk to a world, one message per line
+  agent-world-runner init <pattern> [--dir <dir>]         create a world from a workflow pattern (run without one to list them)
+  agent-world-runner serve --world <dir> [--world <dir> ...] [--port <n>]   OpenAI-compatible endpoint on 127.0.0.1
+  agent-world-runner help                                 show this help`;
 const valued = new Set(['--world', '--port', '--dir']);
 
 function fail(): number { console.error(usage); return 1; }
@@ -59,10 +59,8 @@ async function serve(argv: string[]): Promise<number> {
   const portArg = parsed?.options['--port']?.at(-1) ?? '8787', port = Number(portArg);
   const worlds = (parsed?.options['--world'] || []).map(dir => path.resolve(dir || '.'));
   if (!parsed || parsed.words.length || !worlds.length || !/^\d+$/.test(portArg) || port > 65535) return fail();
-  const apiKey = process.env.LLM_ROUTER_API_KEY || undefined;
-  const server = await startServer({worlds, port, apiKey});
-  console.error(`llm-router serving ${server.models.join(', ')} at http://127.0.0.1:${server.port}/v1`);
-  if (!apiKey) console.error('warning: LLM_ROUTER_API_KEY is not set; any local process (including Docker containers) can use your subscriptions and agent-cli API keys');
+  const server = await startServer({worlds, port});
+  console.error(`agent-world-runner serving ${server.models.join(', ')} at http://127.0.0.1:${server.port}/v1`);
   // The first SIGINT/SIGTERM shuts down cleanly; a second one exits at once.
   return new Promise(resolve => {
     let stopping = false;

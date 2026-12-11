@@ -1,3 +1,4 @@
+.agent-world-runner/
 .llm-router/
 node_modules/
 examples/*/.agent-world/agent-world-state.json

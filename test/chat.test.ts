@@ -1,4 +1,4 @@
-// `llm-router chat` and command-word tests: the real command line in a child process, with every agent
+// `agent-world-runner chat` and command-word tests: the real command line in a child process, with every agent
 // on a fake `claude` binary and the real router. Piped stdin covers the line loop; a pseudo-terminal
 // (test/fixtures/pty.py) covers Ctrl-C in raw terminal mode.
 import assert from 'node:assert/strict';
@@ -12,7 +12,7 @@ const cli = path.join(repo, 'src/cli.ts');
 const S = '<world>pass</world>';
 const replies = {pro: 'Pro case.\n\n@con\nRespond.', con: 'Con case.\n\n@judge\nDecide.', judge: `Verdict text.\n${S}`};
 const claudeWorld = () => makeWorld('debate', (_world, config) => { for (const id of Object.keys(config.agents)) config.agents[id] = {provider: 'claude'}; });
-const lockFile = (dir: string) => path.join(dir, '.llm-router/lock');
+const lockFile = (dir: string) => path.join(dir, '.agent-world-runner/lock');
 const sleep = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
 async function until(check: () => boolean, what: string, ms = 10000) {
   for (const end = Date.now() + ms; Date.now() < end; await sleep(20)) if (check()) return;
@@ -73,7 +73,7 @@ test('a blocked run and a locked world print a reason and the chat continues', a
     await c.waitFor(/blocked \(workflow_edge_blocked\)/);
     writeFileSync(lockFile(dir), String(holder.pid));
     c.send('Again');
-    await c.waitFor(/error: another llm-router run \(pid \d+\) is using this world/);
+    await c.waitFor(/error: another agent-world-runner run \(pid \d+\) is using this world/);
     assert.equal(readFileSync(lockFile(dir), 'utf8'), String(holder.pid));
     rmSync(lockFile(dir));
     c.send('/help');
@@ -141,11 +141,11 @@ test('command words: mistyped commands are refused, messages and --world-first c
   assert.equal(calls(bin).length, 0, 'no refused word reached an agent');
   const help = run(['help']);
   assert.equal(help.status, 0);
-  for (const command of ['serve', 'chat', 'init']) assert.match(help.stdout, new RegExp(`llm-router ${command}`));
+  for (const command of ['serve', 'chat', 'init']) assert.match(help.stdout, new RegExp(`agent-world-runner ${command}`));
   for (const args of [['--help'], ['chat', '--help'], ['init', '-h'], ['serve', '--help']]) {
     const result = run(args);
     assert.equal(result.status, 0, args.join(' '));
-    assert.match(result.stdout, /llm-router chat/);
+    assert.match(result.stdout, /agent-world-runner chat/);
   }
 
   const world = claudeWorld();

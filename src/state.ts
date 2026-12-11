@@ -1,8 +1,9 @@
-// Runner-owned local state under <world>/.llm-router/: run lock, agent sessions and in-flight turns.
+// Runner-owned local state under <world>/.agent-world-runner/: run lock, agent sessions and in-flight turns.
 // Facts only (each agent's provider and backend session id, saved instructions and answers); the
 // backends keep the sessions' history and memory. Writes are atomic.
-import {linkSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync} from 'node:fs';
+import {existsSync, linkSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync} from 'node:fs';
 import path from 'node:path';
+import {ConfigError, afterMove} from './config.ts';
 
 export type SessionRecord = {provider: string; sessionId: string};
 export type Sessions = {agents: Record<string, SessionRecord>};
@@ -21,7 +22,10 @@ function alive(pid: number) {
 }
 
 export function openState(world: string) {
-  const dir = path.join(world, '.llm-router');
+  const dir = path.join(world, '.agent-world-runner');
+  if (!existsSync(dir) && existsSync(path.join(world, '.llm-router'))) {
+    throw new ConfigError(`this world's state folder is from llm-router; in ${world} run: mv .llm-router .agent-world-runner. ${afterMove}`);
+  }
   const inflightDir = path.join(dir, 'inflight'), workdir = path.join(dir, 'workdir');
   for (const folder of [inflightDir, workdir]) mkdirSync(folder, {recursive: true});
   const sessionsFile = path.join(dir, 'sessions.json'), lockFile = path.join(dir, 'lock');
@@ -42,7 +46,7 @@ export function openState(world: string) {
           } catch (error) {
             if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
             const holder = Number(readFileSync(lockFile, 'utf8'));
-            if (holder && alive(holder)) throw new LockError(`another llm-router run (pid ${holder}) is using this world`);
+            if (holder && alive(holder)) throw new LockError(`another agent-world-runner run (pid ${holder}) is using this world`);
             rmSync(lockFile, {force: true});
           }
         }

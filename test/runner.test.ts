@@ -1,7 +1,7 @@
-// Runner integration tests: the real agent-world-skill router, fixture worlds and scripted fake backends.
+// Runner integration tests: the real router, fixture worlds and scripted fake backends.
 import assert from 'node:assert/strict';
 import {spawnSync} from 'node:child_process';
-import {existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync} from 'node:fs';
+import {existsSync, mkdirSync, readFileSync, readdirSync, renameSync, writeFileSync} from 'node:fs';
 import path from 'node:path';
 import {test} from 'node:test';
 import {BackendError} from '../src/adapters/common.ts';
@@ -16,7 +16,7 @@ const debate = {
   con: ['Con case.\n\n@judge\nVerdict please.'],
   judge: ['Verdict text.\n<world>pass</world>'],
 };
-const inflight = (dir: string) => readdirSync(path.join(dir, '.llm-router/inflight'));
+const inflight = (dir: string) => readdirSync(path.join(dir, '.agent-world-runner/inflight'));
 
 test('debate runs to done and keeps one session per agent', async () => {
   const dir = makeWorld('debate'), fake = fakeBackend(debate);
@@ -170,7 +170,7 @@ test('a changed system prompt and model keep the session and are sent on the nex
   const old = sessionsOf(dir).pro.sessionId;
   const prompt = path.join(dir, '.agent-world/prompts/pro.md');
   writeFileSync(prompt, readFileSync(prompt, 'utf8') + '\nBe brief.\n');
-  const config = path.join(dir, 'llm-router.json'), json = JSON.parse(readFileSync(config, 'utf8'));
+  const config = path.join(dir, 'agent-world-runner.json'), json = JSON.parse(readFileSync(config, 'utf8'));
   json.agents.pro.model = 'opus';
   writeFileSync(config, JSON.stringify(json));
   const next = await runWorld(dir, 'Question two', fake.adapter);
@@ -186,7 +186,7 @@ test('a changed system prompt and model keep the session and are sent on the nex
 test('removing an agent\'s sessions.json entry between runs starts a new session with the current prompt', async () => {
   const dir = makeWorld('debate'), fake = fakeBackend(debate);
   await runWorld(dir, 'Question one', fake.adapter);
-  const file = path.join(dir, '.llm-router/sessions.json'), saved = JSON.parse(readFileSync(file, 'utf8'));
+  const file = path.join(dir, '.agent-world-runner/sessions.json'), saved = JSON.parse(readFileSync(file, 'utf8'));
   const old = saved.agents.pro.sessionId;
   delete saved.agents.pro;
   writeFileSync(file, JSON.stringify(saved));
@@ -206,7 +206,7 @@ test('a changed provider starts a new session with a notice; another backend fai
   const first = sessionsOf(dir);
   assert.equal((await runWorld(dir, 'Question two', fake.adapter)).code, 1);
   assert.equal(sessionsOf(dir).con.sessionId, first.con.sessionId);
-  const config = path.join(dir, 'llm-router.json'), json = JSON.parse(readFileSync(config, 'utf8'));
+  const config = path.join(dir, 'agent-world-runner.json'), json = JSON.parse(readFileSync(config, 'utf8'));
   json.agents.pro = {provider: 'codex'};
   writeFileSync(config, JSON.stringify(json));
   const next = await runWorld(dir, 'Question three', fake.adapter);
@@ -218,17 +218,17 @@ test('a changed provider starts a new session with a notice; another backend fai
 
 test('sessions.json from the previous version is reused and rewritten with only provider and session id', async () => {
   const dir = makeWorld('debate'), fake = fakeBackend(debate);
-  mkdirSync(path.join(dir, '.llm-router'), {recursive: true});
+  mkdirSync(path.join(dir, '.agent-world-runner'), {recursive: true});
   const old = {agents: {pro: {provider: 'claude', model: 'sonnet', promptHash: 'abc', sessionId: 'old-pro', seen: ['message_0001:x']},
     con: {provider: 'codex', model: '', promptHash: 'def', seen: []}, retired: {provider: 'claude', model: '', promptHash: 'g', sessionId: 'old-retired', seen: []}}};
-  writeFileSync(path.join(dir, '.llm-router/sessions.json'), JSON.stringify(old));
+  writeFileSync(path.join(dir, '.agent-world-runner/sessions.json'), JSON.stringify(old));
   const result = await runWorld(dir, 'Question', fake.adapter);
   assert.equal(result.code, 0, result.text);
   assert.equal(fake.calls.find(call => call.agent === 'pro')!.sessionId, 'old-pro');
   const con1 = fake.calls.find(call => call.agent === 'con')!;
   assert.equal(con1.sessionId, undefined, 'a record without a session id is dropped');
   assert.ok(con1.text.includes('Conversation so far'), 'and the agent starts as a new session');
-  const saved = JSON.parse(readFileSync(path.join(dir, '.llm-router/sessions.json'), 'utf8')).agents;
+  const saved = JSON.parse(readFileSync(path.join(dir, '.agent-world-runner/sessions.json'), 'utf8')).agents;
   for (const record of Object.values<any>(saved)) assert.deepEqual(Object.keys(record).sort(), ['provider', 'sessionId']);
   assert.equal(saved.pro.sessionId, 'old-pro');
   assert.deepEqual(saved.retired, {provider: 'claude', sessionId: 'old-retired'}, 'records of agents that did not run are shortened too');
@@ -257,7 +257,7 @@ test('agent-cli config: model and id forms', () => {
 test('an agent-cli agent resumes its chat across messages through the real adapter', async () => {
   const dir = makeWorld('debate', (_world, config) => { config.agents.judge = {provider: 'agent-cli', model: 'google/g-1'}; });
   const bin = fakeAgentCliBin('ok', debate.judge[0]), fake = fakeBackend(debate);
-  const extra = {'agent-cli': createAgentCliAdapter({dir: path.join(dir, '.llm-router/agent-cli'), env: {...process.env, AGENT_CLI_BIN: bin, GOOGLE_API_KEY: 'g-test'}})};
+  const extra = {'agent-cli': createAgentCliAdapter({dir: path.join(dir, '.agent-world-runner/agent-cli'), env: {...process.env, AGENT_CLI_BIN: bin, GOOGLE_API_KEY: 'g-test'}})};
   const first = await runWorld(dir, 'First question', fake.adapter, undefined, undefined, extra);
   assert.equal(first.code, 0, first.text);
   assert.match(first.text, /working: @judge \(agent-cli\/google\/g-1\)/);
@@ -267,7 +267,7 @@ test('an agent-cli agent resumes its chat across messages through the real adapt
   const second = await runWorld(dir, 'Second question', fake.adapter, undefined, undefined, extra);
   assert.equal(second.code, 0, second.text);
   assert.equal(sessionsOf(dir).judge.sessionId, chatId);
-  const calls = agentCliCalls(bin), workspace = path.join(dir, '.llm-router/agent-cli/judge');
+  const calls = agentCliCalls(bin), workspace = path.join(dir, '.agent-world-runner/agent-cli/judge');
   assert.equal(calls.length, 2);
   assert.ok(calls[1].args.includes('--chat-id') && calls[1].args.includes(chatId));
   assert.match(calls[0].agentsMd, /You are @judge/);
@@ -280,7 +280,7 @@ test('an agent-cli agent resumes its chat across messages through the real adapt
 test('a failed agent-cli new chat prints a chat_id but saves no session', async () => {
   const dir = makeWorld('debate', (_world, config) => { config.agents.judge = {provider: 'agent-cli', model: 'google/g-1'}; });
   const bin = fakeAgentCliBin('crash'), fake = fakeBackend(debate);
-  const extra = {'agent-cli': createAgentCliAdapter({dir: path.join(dir, '.llm-router/agent-cli'), env: {...process.env, AGENT_CLI_BIN: bin, GOOGLE_API_KEY: 'g-test'}})};
+  const extra = {'agent-cli': createAgentCliAdapter({dir: path.join(dir, '.agent-world-runner/agent-cli'), env: {...process.env, AGENT_CLI_BIN: bin, GOOGLE_API_KEY: 'g-test'}})};
   const result = await runWorld(dir, 'First question', fake.adapter, undefined, undefined, extra);
   assert.notEqual(result.code, 0);
   assert.equal(sessionsOf(dir).judge, undefined);
@@ -296,7 +296,7 @@ test('the run lock refuses a second run and replaces a dead holder', () => {
   state.acquireLock()();
 });
 
-test('llm-router --reset clears saved turns and keeps sessions', async () => {
+test('agent-world-runner --reset clears saved turns and keeps sessions', async () => {
   const dir = makeWorld('debate');
   const fake = fakeBackend({...debate, con: [new BackendError('TIMEOUT')]});
   assert.equal((await runWorld(dir, 'Question', fake.adapter)).code, 1);
@@ -306,4 +306,20 @@ test('llm-router --reset clears saved turns and keeps sessions', async () => {
   assert.deepEqual(inflight(dir), []);
   assert.deepEqual(sessionsOf(dir), sessions);
   assert.equal((await createRouterClient(dir).state()).pendingTurns.length, 0);
+});
+
+test('a world from llm-router is refused with the mv that fixes it, and keeps its sessions after the move', async () => {
+  const dir = makeWorld('debate'), fake = fakeBackend({pro: [...debate.pro, ...debate.pro], con: [...debate.con, ...debate.con], judge: [...debate.judge, ...debate.judge]});
+  assert.equal((await runWorld(dir, 'Question', fake.adapter)).code, 0);
+  const sessions = sessionsOf(dir);
+  renameSync(path.join(dir, 'agent-world-runner.json'), path.join(dir, 'llm-router.json'));
+  renameSync(path.join(dir, '.agent-world-runner'), path.join(dir, '.llm-router'));
+
+  assert.throws(() => loadConfig(dir), /mv llm-router\.json agent-world-runner\.json && mv \.llm-router \.agent-world-runner\. Claude agents start with no memory/);
+  renameSync(path.join(dir, 'llm-router.json'), path.join(dir, 'agent-world-runner.json'));
+  assert.throws(() => openState(dir), (error: Error) => error instanceof ConfigError && /mv \.llm-router \.agent-world-runner\. Claude agents start/.test(error.message));
+  renameSync(path.join(dir, '.llm-router'), path.join(dir, '.agent-world-runner'));
+
+  assert.equal((await runWorld(dir, 'Second question', fake.adapter)).code, 0);
+  assert.deepEqual(sessionsOf(dir), sessions);
 });

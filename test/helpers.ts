@@ -14,10 +14,10 @@ export const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '
 
 export function makeWorld(source: 'debate' | 'fanout', edit?: (world: any, config: any) => void): string {
   const from = source === 'debate' ? path.join(repo, 'examples/debate') : path.join(repo, 'test/fixtures/fanout');
-  const dir = mkdtempSync(path.join(tmpdir(), `llm-router-${source}-`));
+  const dir = mkdtempSync(path.join(tmpdir(), `agent-world-runner-${source}-`));
   // Skip run state a local run may have left in the example (gitignored), so every test starts fresh.
-  cpSync(from, dir, {recursive: true, filter: file => !/[\\/](\.llm-router|handoffs)$|agent-world-state\.json$/.test(file)});
-  const worldFile = path.join(dir, '.agent-world/world.json'), configFile = path.join(dir, 'llm-router.json');
+  cpSync(from, dir, {recursive: true, filter: file => !/[\\/](\.agent-world-runner|\.llm-router|handoffs)$|agent-world-state\.json$/.test(file)});
+  const worldFile = path.join(dir, '.agent-world/world.json'), configFile = path.join(dir, 'agent-world-runner.json');
   const world = JSON.parse(readFileSync(worldFile, 'utf8')), config = JSON.parse(readFileSync(configFile, 'utf8'));
   edit?.(world, config);
   writeFileSync(worldFile, JSON.stringify(world, null, 2));
@@ -76,13 +76,13 @@ export async function runWorld(dir: string, message: string | undefined, adapter
   return {code, lines, order, text: lines.join('\n'), state};
 }
 
-export const sessionsOf = (dir: string) => JSON.parse(readFileSync(path.join(dir, '.llm-router/sessions.json'), 'utf8')).agents;
+export const sessionsOf = (dir: string) => JSON.parse(readFileSync(path.join(dir, '.agent-world-runner/sessions.json'), 'utf8')).agents;
 
 // A fake `claude` executable for full-process tests: answers `auth status` as a subscription login and
 // replies per agent (read from the system prompt file). Agents listed in `hang` sleep on their first
 // call only, after writing their pid to <dir>/hang.pid, so a resumed turn then completes.
 export function fakeClaudeBin(replies: Record<string, string>, hang: string[] = []): string {
-  const dir = mkdtempSync(path.join(tmpdir(), 'llm-router-fakeclaude-')), file = path.join(dir, 'claude');
+  const dir = mkdtempSync(path.join(tmpdir(), 'agent-world-runner-fakeclaude-')), file = path.join(dir, 'claude');
   writeFileSync(file, `#!/usr/bin/env node
 const fs = require('fs'), args = process.argv.slice(2), out = m => console.log(JSON.stringify(m));
 if (args.includes('auth')) { console.log(JSON.stringify({loggedIn: true, authMethod: 'claude.ai', apiProvider: 'firstParty'}, null, 2)); process.exit(0); }
@@ -109,7 +109,7 @@ process.stdin.on('data', chunk => { input += chunk; }); process.stdin.on('end', 
 // It keeps chats under <workspace>/.agent-world/chats/<id>/messages.jsonl and logs each call to
 // <dir>/calls.jsonl (args, cwd, key-like variable names, AGENTS.md).
 export function fakeAgentCliBin(mode: 'ok' | 'crash' | 'noid' | 'empty' | 'hang' = 'ok', reply = 'agent-cli reply'): string {
-  const dir = mkdtempSync(path.join(tmpdir(), 'llm-router-fakeagentcli-')), file = path.join(dir, 'agent-cli');
+  const dir = mkdtempSync(path.join(tmpdir(), 'agent-world-runner-fakeagentcli-')), file = path.join(dir, 'agent-cli');
   writeFileSync(file, `#!/usr/bin/env node
 const fs = require('fs'), path = require('path'), args = process.argv.slice(2), at = name => args[args.indexOf(name) + 1];
 const mode = ${JSON.stringify(mode)}, ws = at('--workspace'), text = args.slice(args.indexOf('--') + 1).join(' '), chats = path.join(ws, '.agent-world/chats');

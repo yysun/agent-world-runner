@@ -1,5 +1,5 @@
-// llm-router chat: a terminal conversation with one world. Each line typed is one message, run exactly
-// as `llm-router "<message>"` runs it. The world's lock is taken only while a message runs, so serve or
+// agent-world-runner chat: a terminal conversation with one world. Each line typed is one message, run exactly
+// as `agent-world-runner "<message>"` runs it. The world's lock is taken only while a message runs, so serve or
 // a command-line run can use the world between messages. Ctrl-C stops the running message (its turns
 // resume with the next one); at an empty prompt it ends the chat. A second Ctrl-C while a run is still
 // stopping exits at once. readline is never paused, because in raw terminal mode Ctrl-C reaches the

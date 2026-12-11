@@ -1,6 +1,6 @@
-// Loads llm-router.json and checks it against the world's agents before any router or backend call.
+// Loads agent-world-runner.json and checks it against the world's agents before any router or backend call.
 // world.json is read only to list agents and map display names to ids; it is never written.
-import {readFileSync} from 'node:fs';
+import {existsSync, readFileSync} from 'node:fs';
 import path from 'node:path';
 
 export type Provider = 'claude' | 'codex' | 'agent-cli';
@@ -8,6 +8,9 @@ export type AgentConfig = {provider: Provider; model?: string};
 export type Config = {world: string; agents: Record<string, AgentConfig>; names: Record<string, string>};
 
 export class ConfigError extends Error {}
+
+// Worlds made before the rename from llm-router are moved by hand once; nothing reads the old names.
+export const afterMove = 'Claude agents start with no memory after the move (Claude Code keeps sessions by working folder); Codex and agent-cli agents keep theirs.';
 const providers = ['claude', 'codex', 'agent-cli'];
 
 // agent-cli's LLM providers and the variables each needs. agent-cli has a default model only for openai;
@@ -26,14 +29,18 @@ function readJson(file: string): any {
 }
 
 export function loadConfig(world: string): Config {
-  const raw = readJson(path.join(world, 'llm-router.json'));
+  if (!existsSync(path.join(world, 'agent-world-runner.json')) && existsSync(path.join(world, 'llm-router.json'))) {
+    const state = existsSync(path.join(world, '.llm-router')) ? ' && mv .llm-router .agent-world-runner' : '';
+    throw new ConfigError(`this world is from llm-router; in ${world} run: mv llm-router.json agent-world-runner.json${state}. ${afterMove}`);
+  }
+  const raw = readJson(path.join(world, 'agent-world-runner.json'));
   const worldJson = readJson(path.join(world, '.agent-world', 'world.json'));
   const agents: Record<string, AgentConfig> = {}, names: Record<string, string> = {};
   for (const [id, agent] of Object.entries<any>(worldJson.agents || {})) {
     names[id.toLowerCase()] = id;
     if (typeof agent?.name === 'string') names[agent.name.toLowerCase()] = id;
     const entry = raw.agents?.[id];
-    if (!entry) throw new ConfigError(`agent "${id}" in world.json has no entry in llm-router.json`);
+    if (!entry) throw new ConfigError(`agent "${id}" in world.json has no entry in agent-world-runner.json`);
     if (entry.provider === 'ollama') throw new ConfigError(`agent "${id}": provider "ollama" is no longer supported; use ${providers.join(', ')} (agent-cli runs ollama/<model>)`);
     if (!providers.includes(entry.provider)) throw new ConfigError(`agent "${id}": provider must be one of ${providers.join(', ')}`);
     if (entry.model !== undefined && (typeof entry.model !== 'string' || !/^[\w.:/-]{1,100}$/.test(entry.model))) throw new ConfigError(`agent "${id}": invalid model`);

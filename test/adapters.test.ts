@@ -11,7 +11,7 @@ import {createAgentCliAdapter} from '../src/adapters/agent-cli.ts';
 import {BackendError, SessionLost} from '../src/adapters/common.ts';
 import {agentCliCalls, fakeAgentCliBin} from './helpers.ts';
 
-const folder = () => mkdtempSync(path.join(tmpdir(), 'llm-router-adapter-'));
+const folder = () => mkdtempSync(path.join(tmpdir(), 'agent-world-runner-adapter-'));
 function fakeBin(dir: string, name: string, body: string) {
   const file = path.join(dir, name);
   writeFileSync(file, `#!/usr/bin/env node\n${body}\n`);

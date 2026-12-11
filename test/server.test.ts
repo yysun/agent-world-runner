@@ -1,5 +1,5 @@
-// HTTP endpoint tests: startServer with scripted fake backends and the real agent-world-skill router,
-// plus full-process checks of `llm-router serve` and the command line with a fake `claude` binary.
+// HTTP endpoint tests: startServer with scripted fake backends and the real router,
+// plus full-process checks of `agent-world-runner serve` and the command line with a fake `claude` binary.
 import assert from 'node:assert/strict';
 import {spawn, spawnSync, type ChildProcess} from 'node:child_process';
 import {existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync} from 'node:fs';
@@ -19,7 +19,7 @@ const debate = {
   judge: ['Verdict text.\n<world>pass</world>'],
 };
 const renamed = (id: string) => makeWorld('debate', world => { world.world.id = id; });
-const lockFile = (dir: string) => path.join(dir, '.llm-router/lock');
+const lockFile = (dir: string) => path.join(dir, '.agent-world-runner/lock');
 const sleep = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
 async function until(check: () => boolean, what: string, ms = 5000) {
   for (const end = Date.now() + ms; Date.now() < end; await sleep(20)) if (check()) return;
@@ -62,7 +62,7 @@ test('serve lists worlds as models, listens on loopback only and refuses duplica
     const body = JSON.parse(models.text);
     assert.equal(body.object, 'list');
     assert.deepEqual(body.data.map((m: any) => m.id), ['debate', 'other']);
-    for (const m of body.data) { assert.equal(m.object, 'model'); assert.ok(Number.isInteger(m.created)); assert.equal(m.owned_by, 'llm-router'); }
+    for (const m of body.data) { assert.equal(m.object, 'model'); assert.ok(Number.isInteger(m.created)); assert.equal(m.owned_by, 'agent-world-runner'); }
     const external = Object.values(networkInterfaces()).flat().find(i => i && i.family === 'IPv4' && !i.internal);
     if (external) {
       const reached = await new Promise(resolve => http.get({host: external.address, port: server.port, timeout: 2000}, () => resolve(true))
@@ -154,7 +154,7 @@ test('a world locked by another process is refused with 409; a failure to open i
       const raced = await chat(server.port, {model: 'debate', stream, messages: [user('Raced')]});
       assert.equal(raced.status, 200);
       const text = stream ? events(raced.text).slice(0, -1).map(line => JSON.parse(line).choices[0].delta.content || '').join('') : contentOf(raced);
-      assert.match(text, /> error: another llm-router run \(pid \d+\) is using this world/);
+      assert.match(text, /> error: another agent-world-runner run \(pid \d+\) is using this world/);
       if (stream) assert.equal(events(raced.text).at(-1), '[DONE]');
       assert.equal(readFileSync(lockFile(dir), 'utf8'), String(process.pid)); // the other run's lock is left alone
     }
@@ -165,13 +165,13 @@ test('a world locked by another process is refused with 409; a failure to open i
     await until(() => fake.calls.some(call => call.agent === 'judge'), 'the first run to reach the judge');
     const second = chat(server.port, {model: 'debate', stream: true, messages: [user('Second')]});
     await sleep(100);
-    writeFileSync(path.join(dir, 'llm-router.json'), '{broken'); // the queued request now fails to open the world
+    writeFileSync(path.join(dir, 'agent-world-runner.json'), '{broken'); // the queued request now fails to open the world
     release();
     assert.equal((await first).status, 200);
     const reply = await second;
     assert.equal(reply.status, 200);
     assert.equal(events(reply.text).at(-1), '[DONE]');
-    assert.match(events(reply.text).slice(0, -1).map(line => JSON.parse(line).choices[0].delta.content || '').join(''), /> error: .*llm-router\.json/);
+    assert.match(events(reply.text).slice(0, -1).map(line => JSON.parse(line).choices[0].delta.content || '').join(''), /> error: .*agent-world-runner\.json/);
     assert.equal(existsSync(lockFile(dir)), false);
   } finally { holder.kill(); await server.close(); }
 });
@@ -198,7 +198,7 @@ test('a client disconnect aborts only its run; another world\'s run in flight co
       })}).catch(() => 'closed');
     assert.equal(await dropped, 'closed');
     await until(() => !existsSync(lockFile(dir)), 'the aborted run to release the world');
-    assert.equal(readdirSync(path.join(dir, '.llm-router/inflight')).length, 1);
+    assert.equal(readdirSync(path.join(dir, '.agent-world-runner/inflight')).length, 1);
     open(); // the other world's run was in flight across the disconnect
     const otherText = contentOf(await elsewhere);
     assert.match(otherText, /Verdict text/);
@@ -208,7 +208,7 @@ test('a client disconnect aborts only its run; another world\'s run in flight co
     const next = await chat(server.port, {model: 'debate', messages: [user('Carry on')]});
     assert.match(contentOf(next), /finishing 1 saved turn/);
     assert.match(contentOf(next), /Verdict text/);
-    assert.deepEqual(readdirSync(path.join(dir, '.llm-router/inflight')), []);
+    assert.deepEqual(readdirSync(path.join(dir, '.agent-world-runner/inflight')), []);
   } finally { await server.close(); }
 });
 
@@ -220,7 +220,7 @@ test('closing the server aborts runs in flight, ends their replies and releases 
   await server.close();
   await pending;
   assert.equal(existsSync(lockFile(dir)), false);
-  assert.equal(readdirSync(path.join(dir, '.llm-router/inflight')).length, 1);
+  assert.equal(readdirSync(path.join(dir, '.agent-world-runner/inflight')).length, 1);
 });
 
 test('a request cancelled while queued never reaches the router', async () => {
@@ -262,10 +262,10 @@ test('blocked runs and backend errors are reported in the reply text with status
   } finally { await server.close(); }
 });
 
-test('requests are checked for host, API key, route, content type, model and body', async () => {
+test('requests are checked for host, route, content type, model and body; any Authorization is ignored', async () => {
   const fake = fakeBackend(debate);
-  const server = await startServer({worlds: [makeWorld('debate')], port: 0, apiKey: 'sekret', adapters: switchable(fake.adapter).factory});
-  const auth = {authorization: 'Bearer sekret'};
+  const server = await startServer({worlds: [makeWorld('debate')], port: 0, adapters: switchable(fake.adapter).factory});
+  const auth = {authorization: 'Bearer anything'};
   const errorOf = (reply: Reply, status: number, code: string) => {
     assert.equal(reply.status, status, reply.text);
     const body = JSON.parse(reply.text);
@@ -276,12 +276,10 @@ test('requests are checked for host, API key, route, content type, model and bod
     errorOf(await request(server.port, {headers: {...auth, host: `127.0.0.1:${server.port + 1}`}}), 403, 'forbidden');
     assert.equal((await request(server.port, {headers: {...auth, host: `localhost:${server.port}`}})).status, 200);
     assert.equal((await request(server.port, {headers: {...auth, host: `host.docker.internal:${server.port}`}})).status, 200);
-    errorOf(await request(server.port), 401, 'invalid_api_key');
-    errorOf(await request(server.port, {headers: {authorization: 'Bearer wrong'}}), 401, 'invalid_api_key');
+    assert.equal((await request(server.port)).status, 200); // no API key: no Authorization needed
     errorOf(await request(server.port, {headers: auth, path: '/v1/embeddings'}), 404, 'not_found');
     const ok = {model: 'debate', messages: [user('Hi')]};
     errorOf(await request(server.port, {method: 'POST', path: '/v1/chat/completions', headers: {...auth, 'content-type': 'text/plain'}, body: JSON.stringify(ok)}), 415, 'invalid_request_error');
-    errorOf(await chat(server.port, ok), 401, 'invalid_api_key');
     errorOf(await request(server.port, {method: 'POST', path: '/v1/chat/completions', headers: {...auth, 'content-type': 'application/json'}, body: '{nope'}), 400, 'invalid_request_error');
     errorOf(await chat(server.port, {...ok, model: 'missing'}, auth), 404, 'model_not_found');
     errorOf(await chat(server.port, {model: 'debate', messages: [user('Hi'), {role: 'assistant', content: 'Hello'}]}, auth), 400, 'invalid_request_error');
@@ -330,7 +328,7 @@ test('a bad serve option prints usage; serve takes several worlds', async () => 
   assert.equal(bad.status, 1);
   assert.match(bad.stderr, /usage:/);
   const child = spawn(process.execPath, [cli, '--world', claudeWorld(), 'serve', '--world', makeWorld('debate', world => { world.world.id = 'second'; }), '--port', '0'],
-    {env: {...process.env, LLM_ROUTER_API_KEY: 'k'}, stdio: ['ignore', 'ignore', 'pipe']});
+    {stdio: ['ignore', 'ignore', 'pipe']});
   try {
     let stderr = '';
     child.stderr!.on('data', chunk => { stderr += chunk; });
@@ -339,14 +337,15 @@ test('a bad serve option prints usage; serve takes several worlds', async () => 
   } finally { child.kill('SIGKILL'); }
 });
 
-test('llm-router serve answers over HTTP and shuts down on SIGTERM', async () => {
+test('agent-world-runner serve answers over HTTP and shuts down on SIGTERM', async () => {
   const dir = claudeWorld();
   const child: ChildProcess = spawn(process.execPath, [cli, 'serve', '--world', dir, '--port', '0'],
-    {env: {...process.env, CLAUDE_BIN: fakeClaudeBin(fakeReplies), LLM_ROUTER_API_KEY: ''}, stdio: ['ignore', 'ignore', 'pipe']});
+    {env: {...process.env, CLAUDE_BIN: fakeClaudeBin(fakeReplies)}, stdio: ['ignore', 'ignore', 'pipe']});
   try {
     let stderr = '';
     child.stderr!.on('data', chunk => { stderr += chunk; });
-    await until(() => /warning: LLM_ROUTER_API_KEY is not set/.test(stderr), 'the server to start and warn', 10000);
+    await until(() => /serving .* at http/.test(stderr), 'the server to start', 10000);
+    assert.doesNotMatch(stderr, /API_KEY/);
     const port = Number(/127\.0\.0\.1:(\d+)\/v1/.exec(stderr)![1]);
     const reply = await chat(port, {model: 'debate', stream: true, messages: [user('Monorepos?')]});
     assert.match(events(reply.text).slice(0, -1).map(line => JSON.parse(line).choices[0].delta.content || '').join(''), /\*\*@pro\*\*[\s\S]*Verdict text/);

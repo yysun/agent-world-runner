@@ -1,6 +1,6 @@
-// llm-router init <pattern>: writes a runnable world for one of the canonical agent-world workflow
-// patterns: .agent-world/world.json, one prompt per agent, and llm-router.json with every agent on
-// Claude. It never overwrites: an existing .agent-world/ or llm-router.json stops it before anything
+// agent-world-runner init <pattern>: writes a runnable world for one of the canonical agent-world workflow
+// patterns: .agent-world/world.json, one prompt per agent, and agent-world-runner.json with every agent on
+// Claude. It never overwrites: an existing .agent-world/ or agent-world-runner.json stops it before anything
 // is written, so old router state never mixes with a new world.
 import {existsSync, mkdirSync, writeFileSync} from 'node:fs';
 import path from 'node:path';
@@ -50,10 +50,10 @@ function worldJson(id: string, type: string, pattern: Pattern) {
 export function init(type: string | undefined, dir: string): number {
   const pattern = type && Object.hasOwn(patterns, type) ? patterns[type] : undefined;
   if (!type || !pattern) {
-    console.error(`${type ? `unknown pattern "${type}"` : 'usage: llm-router init <pattern> [--dir <dir>]'}; patterns:\n${patternList()}`);
+    console.error(`${type ? `unknown pattern "${type}"` : 'usage: agent-world-runner init <pattern> [--dir <dir>]'}; patterns:\n${patternList()}`);
     return 1;
   }
-  const target = path.resolve(dir), worldDir = path.join(target, '.agent-world'), configFile = path.join(target, 'llm-router.json');
+  const target = path.resolve(dir), worldDir = path.join(target, '.agent-world'), configFile = path.join(target, 'agent-world-runner.json');
   const existing = [worldDir, configFile].find(file => existsSync(file));
   if (existing) { console.error(`error: ${existing} already exists; init never overwrites. Choose an empty folder with --dir.`); return 1; }
 
@@ -67,6 +67,6 @@ export function init(type: string | undefined, dir: string): number {
   write(configFile, JSON.stringify({agents}, null, 2) + '\n');
 
   console.log(`created world "${id}" (${type}):\n${written.map(file => `  ${file}`).join('\n')}`);
-  console.log(`next: edit providers in llm-router.json (claude, codex or agent-cli, optionally a model), then\n  llm-router chat --world ${path.relative(process.cwd(), target) || '.'}`);
+  console.log(`next: edit providers in agent-world-runner.json (claude, codex or agent-cli, optionally a model), then\n  agent-world-runner chat --world ${path.relative(process.cwd(), target) || '.'}`);
   return 0;
 }

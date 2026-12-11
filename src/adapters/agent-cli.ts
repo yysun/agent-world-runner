@@ -1,5 +1,5 @@
 // agent-cli backend: the user's own agent CLI, billed to an API key, in chats it keeps and resumes by id.
-// Each agent gets its own workspace (<world>/.llm-router/agent-cli/<id>/) so agent-cli never touches the
+// Each agent gets its own workspace (<world>/.agent-world-runner/agent-cli/<id>/) so agent-cli never touches the
 // world's .agent-world/. Read-only tool permission blocks writes and shell commands; web_fetch stays on
 // (the user accepted that). Only the selected LLM provider's variables are passed, and global skills are pinned
 // off so a workspace .env cannot turn them on.

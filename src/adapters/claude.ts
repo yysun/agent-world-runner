@@ -42,7 +42,7 @@ export function createClaudeAdapter(options: {workdir: string; env?: NodeJS.Proc
     async send(input) {
       await (auth ??= checkAuth());
       const sessionId = input.sessionId || randomUUID();
-      const folder = mkdtempSync(path.join(tmpdir(), 'llm-router-claude-'));
+      const folder = mkdtempSync(path.join(tmpdir(), 'agent-world-runner-claude-'));
       try {
         const promptFile = path.join(folder, 'system.txt');
         writeFileSync(promptFile, input.systemPrompt, {mode: 0o600});

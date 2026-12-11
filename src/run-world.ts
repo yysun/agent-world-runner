@@ -19,12 +19,12 @@ const realAdapters: AdapterFactory = state => ({
 });
 
 // How the command line and chat print a run: agent messages and the final answer on stdout; notices,
-// "is working" lines and LLM_ROUTER_DEBUG output on stderr.
+// "is working" lines and AGENT_WORLD_RUNNER_DEBUG output on stderr.
 export const terminalOutput = (): Output => ({
   message: (agent, label, text) => process.stdout.write(`\n@${agent} (${label}):\n${text.trim()}\n`),
   notice: text => process.stderr.write(`notice: ${text}\n`),
   working: (agent, label) => process.stderr.write(`… @${agent} (${label}) is working\n`),
-  debug: text => { if (process.env.LLM_ROUTER_DEBUG === '1') process.stderr.write(`debug: ${text}\n`); },
+  debug: text => { if (process.env.AGENT_WORLD_RUNNER_DEBUG === '1') process.stderr.write(`debug: ${text}\n`); },
   final: text => process.stdout.write(`\n== done ==\n${text.trim()}\n`),
 });
 
@@ -36,7 +36,7 @@ export function openWorld(dir: string, options: {adapters?: AdapterFactory} = {}
   return {
     config, release,
     run: (message: string, output: Output, signal?: AbortSignal) => run({config, state, router, output, message, signal,
-      timeoutMs: Number(process.env.LLM_ROUTER_TURN_TIMEOUT_MS) || undefined, adapters: (options.adapters || realAdapters)(state)}),
+      timeoutMs: Number(process.env.AGENT_WORLD_RUNNER_TURN_TIMEOUT_MS) || undefined, adapters: (options.adapters || realAdapters)(state)}),
     async reset() { await router.reset(); state.clearInflight(); },
   };
 }
