@@ -354,3 +354,13 @@ test('agent-world-runner serve answers over HTTP and shuts down on SIGTERM', asy
     assert.equal(await exited, 0);
   } finally { child.kill('SIGKILL'); }
 });
+
+test('serve and the command line refuse at startup a world whose state folder still has the llm-router name', async () => {
+  const dir = claudeWorld();
+  mkdirSync(path.join(dir, '.llm-router'));
+  await assert.rejects(startServer({worlds: [dir], port: 0}), /mv \.llm-router \.agent-world-runner/);
+  const result = spawnSync(process.execPath, [cli, '--world', dir, 'Question'], {encoding: 'utf8', env: {...process.env, CLAUDE_BIN: fakeClaudeBin(fakeReplies)}});
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /mv \.llm-router \.agent-world-runner\. Claude agents start with no memory/);
+  assert.equal(existsSync(path.join(dir, '.agent-world-runner')), false);
+});

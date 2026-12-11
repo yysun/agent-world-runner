@@ -1,5 +1,7 @@
 # REQ: OpenAI-compatible endpoint
 
+> Superseded in part by [req-standalone-runner](../11/req-standalone-runner.md) (2026-12-11): the project is agent-world-runner with its own in-process router, so there is no `router` path, no agent-world-skill checkout and no `world.eval.md`; the config is `agent-world-runner.json`, the state folder `.agent-world-runner/`, the variables `AGENT_WORLD_RUNNER_*`, and `serve` has no API key.
+
 ## Problem
 
 llm-router runs a world only from the command line. The user wants to connect a chat UI (for
@@ -38,7 +40,7 @@ agent message produced by the run.
 - [x] Requests from web pages are refused: the `Host` header must name `127.0.0.1`, `localhost`,
       `[::1]` or `host.docker.internal` (a UI running in Docker) with the server's port, and the body
       must be sent as `application/json`.
-- [x] If `LLM_ROUTER_API_KEY` is set, requests without `Authorization: Bearer <key>` get HTTP 401.
+- [x] If `LLM_ROUTER_API_KEY` is set, requests without `Authorization: Bearer <key>` get HTTP 401. (Superseded by [req-standalone-runner](../11/req-standalone-runner.md): `serve` has no API key.)
 - [x] Errors before a run starts (unknown model, malformed body, no user message) return the OpenAI
       error shape `{error: {message, type}}` with a 4xx status.
 - [x] Live acceptance: against the debate world, `GET /v1/models` and a streaming chat completion

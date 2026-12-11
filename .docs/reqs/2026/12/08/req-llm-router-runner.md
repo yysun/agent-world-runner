@@ -1,5 +1,7 @@
 # REQ: llm-router runner
 
+> Superseded in part by [req-standalone-runner](../11/req-standalone-runner.md) (2026-12-11): the project is agent-world-runner with its own in-process router, so there is no `router` path, no agent-world-skill checkout and no `world.eval.md`; the config is `agent-world-runner.json`, the state folder `.agent-world-runner/`, the variables `AGENT_WORLD_RUNNER_*`, and `serve` has no API key.
+
 ## Problem
 
 agent-world is too heavy for one job: sending each user message to the right named agent by

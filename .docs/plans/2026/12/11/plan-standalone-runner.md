@@ -94,6 +94,16 @@ agent-world-skill checkout, and is named agent-world-runner everywhere users see
 - [x] `README.md`: new name. Requirements no longer list agent-world-skill.
 - [x] Docs commit: `1684f3a`.
 
+### 4. Review fixes (CR round 1)
+
+- [x] Mark the 2026-12-08 reqs and E2E specs that describe the router path, the skill checkout,
+      `world.eval.md` or the API key as superseded in part.
+- [x] `test/init.test.ts` also checks what the skill's eval script checked in prompts: paragraph-start
+      @mentions, no direct tool use, and the stop token on every final node.
+- [x] `serve` and `chat` refuse at startup a world whose state folder still has the old name
+      (`refuseOldState` in `src/state.ts`), with a test that also covers the command line's exit 1.
+- [x] The router-failure test checks the reason text (the corrupt state's JSON error).
+
 ## Validation
 
 - `npm test`, run with the sibling `agent-world-skill` folder hidden (`AGENT_WORLD_ROUTER` unset), so

@@ -9,11 +9,12 @@ import readline from 'node:readline';
 import {killAll} from './adapters/common.ts';
 import {loadConfig} from './config.ts';
 import {openWorld, terminalOutput} from './run-world.ts';
+import {refuseOldState} from './state.ts';
 
 const help = 'commands: /reset clears the run state and saved turns (keeps agent memory), /help, /exit (or Ctrl-D)';
 
 export async function chat(world: string): Promise<number> {
-  try { loadConfig(world); } catch (error) { console.error(`error: ${(error as Error).message}`); return 1; }
+  try { loadConfig(world); refuseOldState(world); } catch (error) { console.error(`error: ${(error as Error).message}`); return 1; }
   const tty = Boolean(process.stdin.isTTY);
   const rl = readline.createInterface({input: process.stdin, output: process.stdout, terminal: tty, prompt: 'you> '});
   let controller: AbortController | undefined;

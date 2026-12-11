@@ -1,5 +1,7 @@
 # E2E: llm-router runner (live)
 
+> Superseded in part by [req-standalone-runner](../reqs/2026/12/11/req-standalone-runner.md) (2026-12-11): the project is agent-world-runner with its own in-process router, so there is no `router` path, no agent-world-skill checkout and no `world.eval.md`; the config is `agent-world-runner.json`, the state folder `.agent-world-runner/`, the variables `AGENT_WORLD_RUNNER_*`, and `serve` has no API key. The current check is [test-standalone-runner](test-standalone-runner.md).
+
 > Superseded for Ollama by [req-lighter-sessions](../../reqs/2026/12/08/req-lighter-sessions.md): Ollama is no longer supported, so the judge runs on Claude and Scenario 3's Ollama history file no longer exists. The current live check is [test-lighter-sessions](test-lighter-sessions.md).
 
 Live runs use the user's Claude subscription, ChatGPT subscription and local Ollama. Budget: at most

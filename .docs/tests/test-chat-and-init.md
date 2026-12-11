@@ -1,5 +1,7 @@
 # E2E: chat and init (live)
 
+> Superseded in part by [req-standalone-runner](../reqs/2026/12/11/req-standalone-runner.md) (2026-12-11): the project is agent-world-runner with its own in-process router, so there is no `router` path, no agent-world-skill checkout and no `world.eval.md`; the config is `agent-world-runner.json`, the state folder `.agent-world-runner/`, the variables `AGENT_WORLD_RUNNER_*`, and `serve` has no API key. The current check is [test-standalone-runner](test-standalone-runner.md).
+
 Uses the Claude subscription (every generated agent is `claude`). Budget: 8 agent turns.
 
 ## Preconditions

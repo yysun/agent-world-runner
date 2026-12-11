@@ -88,6 +88,10 @@ its docs are called agent-world-runner.
 - Changes the rules in the living doc `.docs/llm-router.md` (router setup, config file, state
   folder, name), which is renamed as above.
 - Supersedes the API-key criterion of `req-openai-endpoint` (`LLM_ROUTER_API_KEY` → 401).
+- Marks in part superseded: the 2026-12-08 reqs (`llm-router-runner`, `chat-and-init`,
+  `openai-endpoint`, `agent-cli-provider`) and E2E specs (`test-llm-router-runner`,
+  `test-chat-and-init`, `test-openai-endpoint`, `test-lighter-sessions`), which describe the router
+  path, the skill checkout, `world.eval.md` or the API key.
 - Earlier story records that describe the router dependency (`req-llm-router-runner`,
   `req-chat-and-init`) stay as history.
 

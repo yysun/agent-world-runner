@@ -102,10 +102,16 @@ for (const id of ids) {
 
     const stoppers = Object.keys(patterns[id].agents).filter(agent => patterns[id].agents[agent].stops);
     assert.ok(stoppers.length > 0, 'a pattern needs an agent that ends the run');
+    // The prompt checks agent-world-skill's eval script made: paragraph-start @mentions, no direct
+    // tool use, and the stop token in every final (no outgoing edge) node's prompt.
+    const finals = Object.keys(world.workflow.nodes).filter(node => !(world.workflow.edges[node] || []).length);
     for (const agent of Object.keys(patterns[id].agents)) {
       const text = readFileSync(path.join(dir, `.agent-world/prompts/${agent}.md`), 'utf8');
       assert.equal(text.includes('end your message with <world>pass</world>'), stoppers.includes(agent), `${agent} stop-token guidance`);
       assert.match(text, new RegExp(`You are @${agent},`));
+      assert.match(text, /paragraph-start @mention/, `${agent} mention protocol`);
+      assert.match(text, /Never run tools directly/, `${agent} tool protocol`);
+      if (finals.includes(agent)) assert.ok(stoppers.includes(agent), `final node @${agent} must end the run with the stop token`);
     }
     const config = JSON.parse(readFileSync(path.join(dir, 'agent-world-runner.json'), 'utf8'));
     assert.equal(config.router, undefined);

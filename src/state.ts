@@ -21,11 +21,17 @@ function alive(pid: number) {
   try { process.kill(pid, 0); return true; } catch (error) { return (error as NodeJS.ErrnoException).code === 'EPERM'; }
 }
 
-export function openState(world: string) {
-  const dir = path.join(world, '.agent-world-runner');
-  if (!existsSync(dir) && existsSync(path.join(world, '.llm-router'))) {
+// A world whose state folder was left at llm-router's name is refused, so its sessions are not
+// silently replaced by a new, empty state folder.
+export function refuseOldState(world: string) {
+  if (!existsSync(path.join(world, '.agent-world-runner')) && existsSync(path.join(world, '.llm-router'))) {
     throw new ConfigError(`this world's state folder is from llm-router; in ${world} run: mv .llm-router .agent-world-runner. ${afterMove}`);
   }
+}
+
+export function openState(world: string) {
+  const dir = path.join(world, '.agent-world-runner');
+  refuseOldState(world);
   const inflightDir = path.join(dir, 'inflight'), workdir = path.join(dir, 'workdir');
   for (const folder of [inflightDir, workdir]) mkdirSync(folder, {recursive: true});
   const sessionsFile = path.join(dir, 'sessions.json'), lockFile = path.join(dir, 'lock');

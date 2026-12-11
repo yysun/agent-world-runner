@@ -141,7 +141,7 @@ test('a router failure exits 1 and says the message was not sent', async () => {
   writeFileSync(path.join(dir, '.agent-world/agent-world-state.json'), '{ not json');
   const result = await runWorld(dir, 'Question', fakeBackend(debate).adapter);
   assert.equal(result.code, 1);
-  assert.match(result.text, /router failed: .*not sent/);
+  assert.match(result.text, /router failed: .*JSON.*not sent/);
 });
 
 test('every world agent must be configured; display names map to ids', async () => {

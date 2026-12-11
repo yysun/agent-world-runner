@@ -10,7 +10,7 @@ import {killAll} from './adapters/common.ts';
 import {ConfigError, loadConfig} from './config.ts';
 import {openWorld, type AdapterFactory} from './run-world.ts';
 import type {Output} from './runner.ts';
-import {openState} from './state.ts';
+import {openState, refuseOldState} from './state.ts';
 
 export type ServeOptions = {worlds: string[]; port: number; adapters?: AdapterFactory};
 const hosts = new Set(['127.0.0.1', 'localhost', '[::1]', 'host.docker.internal']);
@@ -53,6 +53,7 @@ export async function startServer(options: ServeOptions) {
   const worlds = new Map<string, {dir: string; queue: Promise<unknown>}>();
   for (const dir of options.worlds) {
     loadConfig(dir);
+    refuseOldState(dir);
     const world = JSON.parse(readFileSync(path.join(dir, '.agent-world/world.json'), 'utf8'));
     const id = String(world.world?.id || path.basename(dir));
     if (worlds.has(id)) throw new ConfigError(`two worlds share the model id "${id}"`);
