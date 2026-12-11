@@ -51,47 +51,48 @@ agent-world-skill checkout, and is named agent-world-runner everywhere users see
 
 ### 1. Routing runs in-process from this repository
 
-- [ ] Copy `agent-world-router.js` from skill `0bcbe89` to `src/router/agent-world-router.cjs`. Add
+- [x] Copy `agent-world-router.js` from skill `0bcbe89` to `src/router/agent-world-router.cjs`. Add
       `route` to its exports and a header line naming the source commit and that this project owns
       the copy.
-- [ ] Copy `tests/agent-world-router.test.js` to `test/agent-world-router.test.cjs`. Point it at the
+- [x] Copy `tests/agent-world-router.test.js` to `test/agent-world-router.test.cjs`. Point it at the
       copy and drop the three skill-file tests with a note. Add `test/*.test.cjs` to `npm test`.
-- [ ] Rewrite `src/router-client.ts` around `route`. Remove the `router` path from `src/config.ts`,
+- [x] Rewrite `src/router-client.ts` around `route`. Remove the `router` path from `src/config.ts`,
       `src/run-world.ts` and `src/init.ts` (`findRouter`), along with `AGENT_WORLD_ROUTER`.
-- [ ] Tests: `test/helpers.ts` stops setting `config.router`. `test/runner.test.ts:133` and `:307`
+- [x] Tests: `test/helpers.ts` stops setting `config.router`. `test/runner.test.ts:133` and `:307`
       use the client (`client.state()`) instead of a router path. `test/init.test.ts` drops its
       schema/ajv, eval-script, `config.router` and `AGENT_WORLD_ROUTER` checks. `test/fixtures/fanout`
       loses its `router` entry. The router-failure test in
       `test/runner.test.ts` uses a corrupt `agent-world-state.json` instead of
       `fixtures/failing-router.js`, which is deleted. Its assertion stays "router failed … not sent".
-- [ ] `init` stops writing `world.eval.md` (`src/init.ts`). `evalContract` and the `note` fields go,
+- [x] `init` stops writing `world.eval.md` (`src/init.ts`). `evalContract` and the `note` fields go,
       and `cases` stay for the init test.
-- [ ] Milestone commit.
+- [x] Milestone commit: `fdb8cd2` (npm test 166/166 with the skill folder hidden).
 
 ### 2. The project is named agent-world-runner
 
-- [ ] Rename in `package.json` (name, bin, description), `src/` (help, usage, notices, errors,
+- [x] Rename in `package.json` (name, bin, description), `src/` (help, usage, notices, errors,
       `owned_by`, codex `clientInfo`, comments), `test/` (including the `owned_by` assertion and
       `LLM_ROUTER_API_KEY` in `server.test.ts`), `.gitignore` (add `.agent-world-runner/`, keep
       `.llm-router/`), `examples/debate/llm-router.json` and `test/fixtures/fanout/llm-router.json`
       → `agent-world-runner.json`. `makeWorld`'s copy filter excludes both state folder names.
-- [ ] Config file `agent-world-runner.json`, state folder `.agent-world-runner/`, environment
+- [x] Config file `agent-world-runner.json`, state folder `.agent-world-runner/`, environment
       variables `AGENT_WORLD_RUNNER_DEBUG|TURN_TIMEOUT_MS`. Add the old-name refusals for the config
       file and the state folder, each with a test.
-- [ ] Remove the `serve` API key (`src/server.ts`, `src/cli.ts`, `test/server.test.ts`). The serve
+- [x] Remove the `serve` API key (`src/server.ts`, `src/cli.ts`, `test/server.test.ts`). The serve
       test that waited for the missing-key warning (`test/server.test.ts:349`) waits for the
       `serving … at` line instead.
-- [ ] Milestone commit.
+- [x] Milestone commit: `26cecfc` (npm test 167/167 with the skill folder hidden).
 
 ### 3. Docs describe the standalone runner
 
-- [ ] `git mv .docs/llm-router.md .docs/agent-world-runner.md`. Add the "renamed from llm-router"
+- [x] `git mv .docs/llm-router.md .docs/agent-world-runner.md`. Add the "renamed from llm-router"
       line. Record that the copied router (`0bcbe89`) adds one behaviour over the previously pinned
       `eca0139`: a stop token does not complete a run that has a pending routing error. Remove the
       router setup, the pinned skill commit, the `router` field and the eval file. Add the
       copied-router provenance line and the two `mv` commands, noting that Claude agents start fresh
       afterwards. Replace the API-key text with the exposure statement from the REQ.
-- [ ] `README.md`: new name. Requirements no longer list agent-world-skill.
+- [x] `README.md`: new name. Requirements no longer list agent-world-skill.
+- [x] Docs commit: `1684f3a`.
 
 ## Validation
 
