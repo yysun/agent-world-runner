@@ -62,11 +62,14 @@ node /path/to/agent-world-runner/src/cli.ts --reset
 node /path/to/agent-world-runner/src/cli.ts serve --world examples/debate --port 8787
 ```
 
-- Listens on `127.0.0.1` only (default port 8787; `--world` can repeat). Each world is a model named
-  by its `world.json` id; two worlds with the same id refuse to start.
-- `GET /v1/models` and `POST /v1/chat/completions` (`stream: true` sends server-sent events ending in
-  `data: [DONE]`). Each agent message arrives as `**@agent** · provider/model` followed by its text;
-  notices, `blocked` and errors arrive as `> …` lines in the reply text with status 200.
+- Listens on `127.0.0.1` only (default port 8787; `--world` can repeat). The server refuses to start
+  if two worlds share an ID.
+- `GET /v1/models` lists the served worlds by ID. In the JSON body of `POST /v1/chat/completions`,
+  `model` selects the world by ID. For example, `"model": "debate"` selects the world whose
+  `world.json` has `world.id` set to `debate`.
+- `stream: true` sends server-sent events ending in `data: [DONE]`. Each agent message arrives as
+  `**@agent** · provider/model` followed by its text. Notices, `blocked` and errors arrive as
+  `> …` lines in the reply text with status 200.
 - Only the last message, which must come from the user, is sent to the world (text parts of an array
   content are joined). Agents keep their own memory, so the UI's history, system prompt and
   parameters are ignored.
