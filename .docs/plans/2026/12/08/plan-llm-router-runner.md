@@ -1,5 +1,7 @@
 # AP: llm-router runner
 
+> Shared interactive history for new sessions is superseded by [isolated profiles](../12/plan-isolate-runner-sessions.md).
+
 REQ: `.docs/reqs/2026/12/08/req-llm-router-runner.md`
 
 Story Git base: empty repository (`git init` at story start; no commits before this story).

@@ -1,5 +1,7 @@
 # REQ: lighter sessions (Claude Code and Codex only)
 
+> The two-field rule for new subscription sessions is superseded by [isolated profiles](../12/req-isolate-runner-sessions.md).
+
 ## Problem
 
 The user wants each agent CLI to own its session, message history and memory. llm-router should
