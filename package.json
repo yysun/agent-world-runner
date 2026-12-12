@@ -11,6 +11,7 @@
     "node": ">=22.18"
   },
   "scripts": {
+    "dev": "node --watch src/cli.ts serve --world examples/debate",
     "test": "node --test test/*.test.ts test/*.test.cjs",
     "size": "echo core: && wc -l src/*.ts src/adapters/*.ts && echo templates: && wc -l src/templates/*.ts"
   },

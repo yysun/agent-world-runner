@@ -31,6 +31,10 @@ It has no API key, so any local process or Docker container can use it:
 node src/cli.ts serve --world examples/debate
 ```
 
+For development, run `npm run dev` from the repository root. It serves `examples/debate` at
+`http://127.0.0.1:8787/v1` and restarts when server code changes. To use another port, run
+`npm run dev -- --port 8788`.
+
 Configuration, the endpoint, sessions, recovery, limits and moving a world from llm-router:
 [.docs/agent-world-runner.md](.docs/agent-world-runner.md).
 
