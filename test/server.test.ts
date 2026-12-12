@@ -93,6 +93,7 @@ test('a streaming reply sends a role chunk, each agent message, a stop chunk and
     const at = ['**@pro**', '**@con**', '**@judge**'].map(label => text.indexOf(label));
     assert.ok(at[0] >= 0 && at[0] < at[1] && at[1] < at[2], text);
     assert.match(text, /Verdict text/);
+    assert.doesNotMatch(text, /<world>pass<\/world>/);
     assert.equal(existsSync(lockFile(dir)), false);
   } finally { await server.close(); }
 });
@@ -109,6 +110,7 @@ test('a non-streaming reply is a chat.completion; a follow-up sends only the las
     assert.deepEqual(body.usage, {prompt_tokens: 0, completion_tokens: 0, total_tokens: 0});
     assert.equal(body.choices[0].finish_reason, 'stop'); assert.equal(body.choices[0].message.role, 'assistant');
     assert.match(body.choices[0].message.content, /\*\*@pro\*\*[\s\S]*Verdict text/);
+    assert.doesNotMatch(body.choices[0].message.content, /<world>pass<\/world>/);
     const before = sessionsOf(dir);
 
     const second = await chat(server.port, {model: 'debate', messages: [
@@ -120,6 +122,43 @@ test('a non-streaming reply is a chat.completion; a follow-up sends only the las
     const pro2 = fake.calls.filter(call => call.agent === 'pro')[1];
     assert.ok(pro2.text.includes('Second question\nabout startups'), pro2.text);
     assert.ok(!pro2.text.includes('First question') && !pro2.text.includes('ui system prompt'), pro2.text);
+  } finally { await server.close(); }
+});
+
+test('retrying an interrupted message resumes it once, then the same message starts a fresh run', async () => {
+  const dir = makeWorld('debate');
+  const fake = fakeBackend({...debate, con: [new Error('interrupted'), ...debate.con]});
+  const server = await startServer({worlds: [dir], port: 0, adapters: switchable(fake.adapter).factory});
+  try {
+    const body = {model: 'debate', messages: [user('hi')]};
+    assert.match(contentOf(await chat(server.port, body)), /interrupted/);
+    const retry = await chat(server.port, {...body, stream: true});
+    const data = events(retry.text);
+    assert.equal(data.pop(), '[DONE]');
+    const chunks = data.map(line => JSON.parse(line).choices[0]);
+    assert.equal(chunks.at(-1).finish_reason, 'stop');
+    assert.equal(chunks.filter(c => c.delta.content?.includes('Verdict text')).length, 1);
+    assert.deepEqual(fake.calls.map(call => call.agent), ['pro', 'con', 'con', 'judge']);
+    assert.deepEqual(readdirSync(path.join(dir, '.agent-world-runner/inflight')), []);
+
+    const fresh = await chat(server.port, body);
+    assert.match(contentOf(fresh), /Verdict text/);
+    assert.deepEqual(fake.calls.slice(4).map(call => call.agent), ['pro', 'con', 'judge']);
+  } finally { await server.close(); }
+});
+
+test('an HTTP retry returns a saved verdict even if the router failed before accepting it', async () => {
+  const dir = makeWorld('debate'), fake = fakeBackend(debate);
+  const failed = await runWorld(dir, 'hi', fake.adapter, router => ({...router,
+    completeTurn: (...args: any[]) => fake.calls.at(-1)?.agent === 'judge'
+      ? Promise.reject(new Error('disk full')) : router.completeTurn(...args),
+  }));
+  assert.equal(failed.code, 1);
+  const server = await startServer({worlds: [dir], port: 0, adapters: switchable(fake.adapter).factory});
+  try {
+    const reply = await chat(server.port, {model: 'debate', messages: [user('hi')]});
+    assert.match(contentOf(reply), /Verdict text/);
+    assert.equal(fake.calls.length, 3);
   } finally { await server.close(); }
 });
 
@@ -208,6 +247,7 @@ test('a client disconnect aborts only its run; another world\'s run in flight co
     const next = await chat(server.port, {model: 'debate', messages: [user('Carry on')]});
     assert.match(contentOf(next), /finishing 1 saved turn/);
     assert.match(contentOf(next), /Verdict text/);
+    assert.deepEqual(healthy.calls.map(call => call.agent), ['con', 'judge', 'pro', 'con', 'judge']);
     assert.deepEqual(readdirSync(path.join(dir, '.agent-world-runner/inflight')), []);
   } finally { await server.close(); }
 });

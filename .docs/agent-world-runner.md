@@ -67,16 +67,21 @@ node /path/to/agent-world-runner/src/cli.ts serve --world examples/debate --port
 - `GET /v1/models` lists the served worlds by ID. In the JSON body of `POST /v1/chat/completions`,
   `model` selects the world by ID. For example, `"model": "debate"` selects the world whose
   `world.json` has `world.id` set to `debate`.
-- `stream: true` sends server-sent events ending in `data: [DONE]`. Each agent message arrives as
-  `**@agent** · provider/model` followed by its text. Notices, `blocked` and errors arrive as
+- `stream: true` sends server-sent events ending in `finish_reason: "stop"` and `data: [DONE]`.
+  Each agent message arrives as `**@agent** · provider/model` followed by its text. Both response
+  formats omit trailing `<world>pass</world>`, `done` and `stop` tags from the displayed reply.
+  Notices, `blocked` and errors arrive as
   `> …` lines in the reply text with status 200.
 - Only the last message, which must come from the user, is sent to the world (text parts of an array
   content are joined). Agents keep their own memory, so the UI's history, system prompt and
   parameters are ignored.
 - Requests to one world run one at a time; a world held by a command-line run is refused with 409
   (if a command-line run takes it while a request waits, the reply says so in its text).
-  Closing the request (the UI's stop button) aborts the run; its unfinished turn is finished at the
-  start of the next reply.
+  Closing the request (the UI's stop button) aborts the run. The next request resumes saved turns.
+  If its last user text matches the interrupted run's last user text, the server returns the resumed
+  result once. Matching ignores trailing whitespace, as the router does when saving messages.
+  Different text starts a new request after recovery. Once a run finishes, repeating its prompt
+  starts a new run.
 - There is no API key: any `Authorization` header is ignored. **Any local process, and any Docker
   container that can reach `host.docker.internal`, can run the served worlds on your Claude and
   ChatGPT subscriptions and your agent-cli API keys.** Serve only while you trust what runs on the
@@ -257,7 +262,8 @@ State lives in `<world>/.agent-world-runner/` (safe to delete; deleting `session
 A failed or interrupted run leaves its unfinished turns in `inflight/`. The next run first drops
 saved turns the router no longer has pending (notice), finishes the rest (a saved answer is
 completed without calling the backend again), lets that earlier run settle, and only then sends the
-new message. If the earlier run still has pending work, the router adds the new message to it. If
+new message. For an HTTP retry matching the interrupted message, recovery itself answers the
+request. If the earlier run still has pending work, the router adds a new message to it. If
 recovery fails, the new message is not sent; send it again. `--reset` clears the router's run state
 and `inflight/` but keeps agent sessions. Recovery reads the router's state through the same in-process
 call.

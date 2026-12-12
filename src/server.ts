@@ -95,13 +95,17 @@ export async function startServer(options: ServeOptions) {
       keepAlive = setInterval(() => write(': keep-alive\n\n'), 15000);
     }
     const output: Output = {
-      message: (agent, label, reply) => emit(`\n\n**@${agent}** · ${label}\n\n${reply.trim()}\n`),
+      message: (agent, label, reply) => {
+        // The router receives the original answer. Chat clients get the stop signal via finish_reason.
+        const text = reply.trim().replace(/<world>\s*(?:stop|done|pass)\s*<\/world>$/i, '').trimEnd();
+        if (text) emit(`\n\n**@${agent}** · ${label}\n\n${text}\n`);
+      },
       notice: notice => emit(`\n\n> ${notice}\n`), debug: () => undefined, final: () => undefined,
     };
     const task = world.queue.then(async () => {
       if (controller.signal.aborted) return; // cancelled while queued: never touch the world
       let opened;
-      try { opened = openWorld(world.dir, {adapters: options.adapters}); }
+      try { opened = openWorld(world.dir, {adapters: options.adapters, resumeMatchingMessage: true}); }
       catch (error) { emit(`\n\n> error: ${(error as Error).message}\n`); return; }
       try { await opened.run(message, output, controller.signal); } finally { opened.release(); }
     });

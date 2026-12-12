@@ -12,7 +12,7 @@ import type {Answer, Inflight, SessionRecord, State} from './state.ts';
 export type Output = {message(agent: string, label: string, text: string): void; notice(text: string): void; debug(text: string): void; final(text: string): void;
   working?(agent: string, label: string): void};
 export type RunOptions = {config: Config; state: State; router: RouterClient; adapters: Record<string, Adapter>; output: Output;
-  message?: string; signal?: AbortSignal; timeoutMs?: number};
+  message?: string; resumeMatchingMessage?: boolean; signal?: AbortSignal; timeoutMs?: number};
 const denial = {status: 'denied', summary: 'agent-world-runner does not execute host actions'};
 
 export async function run(options: RunOptions): Promise<number> {
@@ -20,8 +20,9 @@ export async function run(options: RunOptions): Promise<number> {
   const sessions = state.loadSessions();
   const agentQueues = new Map<string, Promise<unknown>>(), inProcess = new Set<string>();
   let fatal: Error | undefined, stopping = false, outcome: 'done' | 'blocked' | 'stuck' | undefined;
-  // What the new message's phase reached (reset after recovery): decides the "no final answer" notice.
+  // Track the requested message's outcome, including recovery when the request is a retry.
   let phase: {outcome?: string; last?: string} = {};
+  let accepted = false;
   const stop = (error: Error) => { fatal ??= error; stopping = true; };
   options.signal?.addEventListener('abort', () => stop(new Error('interrupted')), {once: true});
   if (options.signal?.aborted) stop(new Error('interrupted')); // a cancelled request never posts its message
@@ -64,16 +65,17 @@ export async function run(options: RunOptions): Promise<number> {
     inProcess.add(turnId);
     try {
       if (instruction.ignoredMentions?.length) output.notice(`the workflow overrode your mention of ${instruction.ignoredMentions.map((a: string) => '@' + a).join(', ')}`);
+      const id = agentId(config, instruction.agent);
       let answer = entry.answer;
       if (answer) output.notice(`completing the saved answer of @${instruction.agent} (${turnId})`);
       else {
         if (stopping) return;
-        const id = agentId(config, instruction.agent);
         // A turn queued behind the same agent must not start once the run is stopping.
-        const result = await serialPerAgent(id, () => stopping ? undefined : executeTurn(id, entry));
-        if (!result) return;
-        answer = result;
+        answer = await serialPerAgent(id, () => stopping ? undefined : executeTurn(id, entry));
+        if (!answer) return;
       }
+      // A saved answer may be the only reply the retrying client will receive.
+      if (!entry.answer || accepted) output.message(id, `${config.agents[id].provider}/${answer.model}`, answer.text);
       const next = await router.completeTurn(turnId, answer.text, instruction.responseContract);
       state.removeInflight(turnId);
       phase.last = instruction.agent;
@@ -107,7 +109,6 @@ export async function run(options: RunOptions): Promise<number> {
     state.saveSessions(sessions);
     const answer = {text: outcome.reply.text, model: outcome.reply.model};
     state.saveInflight({...entry, answer});
-    output.message(id, `${agent.provider}/${answer.model}`, answer.text);
     return answer;
   }
 
@@ -122,16 +123,23 @@ export async function run(options: RunOptions): Promise<number> {
       output.notice(`dropping saved turn ${entry.turnId} of @${entry.instruction.agent}: the router no longer has it pending`);
       state.removeInflight(entry.turnId);
     }
-    if (valid.length) output.notice(`finishing ${valid.length} saved turn(s) from an earlier run first`);
+    if (!valid.length) return;
+    // The router stores user text with trailing whitespace removed. Only a live, recoverable
+    // turn can make this request a retry. Repeating a completed prompt starts another run.
+    if (options.resumeMatchingMessage && options.message !== undefined && !routerState.done
+        && valid.some(entry => entry.instruction.runId === routerState.currentRunId)) {
+      const lastUser = routerState.messages.findLast((msg: any) => msg.runId === routerState.currentRunId && msg.sender === 'human');
+      accepted = lastUser?.content === options.message.trimEnd();
+    }
+    output.notice(accepted ? 'resuming the interrupted message' : `finishing ${valid.length} saved turn(s) from an earlier run first`);
     await Promise.all(valid.map(entry => runTurn(entry)));
   }
 
-  let accepted = false;
   try {
     await recover();
     if (fatal) throw fatal;
-    phase = {};
-    if (options.message !== undefined) {
+    if (!accepted) phase = {};
+    if (!accepted && options.message !== undefined) {
       const first = await router.user(options.message);
       accepted = true;
       await handle(first);

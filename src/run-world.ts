@@ -29,14 +29,15 @@ export const terminalOutput = (): Output => ({
 });
 
 // Throws ConfigError or LockError before anything runs; the caller must call release().
-export function openWorld(dir: string, options: {adapters?: AdapterFactory} = {}) {
+export function openWorld(dir: string, options: {adapters?: AdapterFactory; resumeMatchingMessage?: boolean} = {}) {
   const config = loadConfig(dir), state = openState(dir);
   const release = state.acquireLock();
   const router = createRouterClient(dir);
   return {
     config, release,
     run: (message: string, output: Output, signal?: AbortSignal) => run({config, state, router, output, message, signal,
-      timeoutMs: Number(process.env.AGENT_WORLD_RUNNER_TURN_TIMEOUT_MS) || undefined, adapters: (options.adapters || realAdapters)(state)}),
+      resumeMatchingMessage: options.resumeMatchingMessage, timeoutMs: Number(process.env.AGENT_WORLD_RUNNER_TURN_TIMEOUT_MS) || undefined,
+      adapters: (options.adapters || realAdapters)(state)}),
     async reset() { await router.reset(); state.clearInflight(); },
   };
 }
