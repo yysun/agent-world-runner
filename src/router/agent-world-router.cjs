@@ -10,6 +10,9 @@
   workflow graph from .agent-world/world.json, persists messages, parses handoff
   mentions / host actions, and returns the next instruction for the host executor.
 
+  Explicit workflow.routing governs agent replies. Worlds without it retain the original
+  mention-driven behavior below, including implicit replies and legacy completion rules.
+
   Recent changes:
   - A stop token no longer completes the run while the same run has a pending routing error.
   - A reply from a terminal node (no outgoing edges) in an edge-enforced world completes the run
@@ -186,6 +189,7 @@ function normalizeWorkflow(parsed, agents) {
   const routing = parsed.routing || {};
   const workflow = {
     type: raw.type || null,
+    ...(raw.routing !== undefined ? { routing: raw.routing } : {}),
     entry: raw.entry || null,
     entryAgent: raw.entryAgent || routing.noMentionFromHumanGoesTo || parsed.world && parsed.world.entryAgent,
     enforceEdges: enforcementForType(raw.type),
@@ -216,6 +220,21 @@ function validateConfig(config) {
   const edges = workflow.edges || {};
   const declaredEnforceEdges = config.declaredEnforceEdges;
   const typeIsCanonical = CANONICAL_WORKFLOW_TYPES.has(workflow.type);
+
+  if (workflow.routing !== undefined) {
+    const modes = workflow.type === FREE_MENTION_TYPE ? [FREE_MENTION_TYPE] : ['deterministic', 'guided'];
+    if (!modes.includes(workflow.routing)) {
+      errors.push(`workflow.routing for ${workflow.type} must be ${modes.join(' or ')}`);
+    }
+    if (workflow.type !== FREE_MENTION_TYPE && (!Number.isInteger(config.world.turnLimit) || config.world.turnLimit < 1)) {
+      errors.push('world.turnLimit must be an integer greater than 0');
+    }
+    for (const [id, targets] of Object.entries(edges)) {
+      if (!Array.isArray(targets) || new Set(targets).size !== targets.length) {
+        errors.push(`workflow.edges.${id} must list distinct target nodes in an array`);
+      }
+    }
+  }
 
   if (!typeIsCanonical) {
     errors.push(`workflow.type must be one of the canonical workflow pattern ids, got ${workflow.type ? `"${workflow.type}"` : '(none)'}`);
@@ -296,6 +315,9 @@ function validateConfig(config) {
       errors.push(`workflow.nodes.${nodeId}.agent "${node.agent}" is not defined in agents`);
     }
 
+    if (workflow.routing && node.requires !== undefined && !Array.isArray(node.requires)) {
+      errors.push(`workflow.nodes.${nodeId}.requires must be an array`);
+    }
     for (const requiredNode of asArray(node.requires)) {
       if (!nodes[requiredNode]) {
         errors.push(`workflow.nodes.${nodeId}.requires references missing node "${requiredNode}"`);
@@ -461,6 +483,10 @@ function hasCurrentRunPendingWork(state) {
 }
 
 function ensureRunForUserMessage(state) {
+  if (state.workflow.routing && hasPendingRoutingError(state)) {
+    supersedePendingRoutingErrors(state);
+    return startRun(state);
+  }
   if (!state.currentRunId || state.done || !hasCurrentRunPendingWork(state)) {
     return startRun(state);
   }
@@ -698,6 +724,7 @@ function allowedNextNodes(state, sourceNode) {
 
 function isTerminalNode(state, nodeId) {
   const edges = state.workflow.edges && state.workflow.edges[nodeId];
+  if (state.workflow.routing && state.workflow.enforceEdges && edges === undefined) return true;
   return Array.isArray(edges) && edges.length === 0;
 }
 
@@ -715,7 +742,9 @@ function terminalReplyCompletesRun(state, msg, nodeId) {
     && Boolean(state.agents[other.sender])
     && other.metadata && other.metadata.workflowNode
     && other.metadata.workflowNode !== nodeId
-    && isTerminalNode(state, other.metadata.workflowNode));
+    && isTerminalNode(state, other.metadata.workflowNode)
+    && !(state.workflow.routing === 'deterministic' && Object.values(state.workflow.nodes)
+      .some(node => node.requires?.includes(other.metadata.workflowNode))));
 }
 
 function turnLimitReached(state) {
@@ -814,11 +843,118 @@ function autoReplyMentionTarget(state, msg) {
     : null;
 }
 
+function canFinishEarly(workflow, nodeId) {
+  return workflow.routing === FREE_MENTION_TYPE ||
+    (workflow.routing === 'guided' && workflow.type === 'fsm-state-token' && nodeId === workflow.entry);
+}
+
+// Used by init, the file host and the runner. Keep the same decision rule in all three prompts.
+function routingGuidance(workflow, nodeId, stopToken) {
+  const count = (workflow.edges[nodeId] || []).length;
+  const finish = `End your final answer with ${stopToken}.`;
+  if (workflow.routing === FREE_MENTION_TYPE) {
+    return `Address one peer with a line-start @mention or finish the discussion. ${finish} Never do both.`;
+  }
+  if (!count) return 'Give the final answer. This step finishes automatically.';
+  const action = workflow.routing === 'guided' && count > 1
+    ? 'Choose exactly one allowed agent with a line-start @mention.'
+    : 'Return your work directly. The router advances automatically.';
+  return action + ' ' + (canFinishEarly(workflow, nodeId) ? finish :
+    `Only if you need user clarification, ask the question and end with ${stopToken} to halt this run.`);
+}
+
+// Validate the whole decision before legacy filtering can discard a bad target or infer a reply.
+function explicitChoices(state, content) {
+  const text = stripCodeFences(content);
+  const choices = [];
+  for (const tag of text.matchAll(/<world>\s*TO\s*:\s*([^<]*)<\/world>/gi)) {
+    for (const label of tag[1].split(',')) choices.push(resolveMentionTarget(state, label));
+  }
+  for (const line of text.split(/\r?\n/)) {
+    if (!mentionLabelCandidatesFromLine(line).length) continue;
+    choices.push(resolveMentionTargetFromLine(state, line));
+    if (/@[A-Za-z].*@[A-Za-z]/.test(line)) choices.push(null);
+  }
+  return choices;
+}
+
+// Reconsider earlier edges when a prerequisite finishes. The last input need not be the
+// node that originally requested the join. Only final replies count, never host requests.
+function scheduleDeterministic(state) {
+  const requests = new Set(state.pendingHostActions.filter(a => isCurrentRun(state, a)).map(a => a.sourceMessageId));
+  const replies = new Map();
+  for (const m of state.messages) {
+    if (isCurrentRun(state, m) && m.metadata.turnId && !requests.has(m.id)) replies.set(m.metadata.workflowNode, m);
+  }
+  let waiting = false;
+  for (const [source, message] of replies) {
+    for (const target of allowedNextNodes(state, source)) {
+      if (replies.has(target)) continue;
+      const required = workflowNode(state, target).requires || [];
+      if (required.every(id => replies.has(id))) queueWorkflowNode(state, target, message.id, 'workflow_edge');
+      else waiting = true;
+    }
+  }
+  return waiting;
+}
+
+function routeExplicitReply(state, msg) {
+  if (hasPendingRoutingError(state)) return;
+  const {workflow} = state;
+  const source = msg.metadata.workflowNode;
+  const next = allowedNextNodes(state, source);
+  const block = (code, reason) => queueRoutingError(state, {
+    code, reason: `@${msg.sender}: ${reason}`, sourceMessageId: msg.id,
+    sourceAgent: msg.sender, sourceNode: source, allowedNext: next
+  });
+  const stop = hasWorldCompletionTag(msg.content, state);
+  if (stop && next.length) {
+    if (!canFinishEarly(workflow, source)) {
+      return block('clarification_required', 'stopped before the final step. Send a new request with the missing details.');
+    }
+    if (explicitChoices(state, msg.content).length || hasCurrentRunPendingWork(state)) {
+      return block('ambiguous_handoff', 'cannot finish while handing off or while another turn is pending.');
+    }
+    state.done = true;
+    state.final = msg.content;
+    return;
+  }
+
+  if (workflow.routing === 'deterministic') {
+    const waiting = scheduleDeterministic(state);
+    if (waiting && !hasCurrentRunPendingWork(state) && !hasPendingRoutingError(state)) {
+      return block('unmet_prerequisites', 'no remaining branch can supply the required inputs.');
+    }
+  } else if (next.length) {
+    let target = next[0];
+    if (workflow.routing === FREE_MENTION_TYPE || next.length > 1) {
+      const choices = explicitChoices(state, msg.content);
+      const matches = next.filter(id => agentForNode(state, id) === choices[0]);
+      if (choices.length !== 1 || matches.length !== 1) {
+        const code = !choices.length ? 'missing_handoff' : choices.length > 1 || matches.length > 1
+          ? 'ambiguous_handoff' : choices[0] ? 'workflow_edge_blocked' : 'unknown_mention_target';
+        return block(code, `choose exactly one of ${next.map(id => '@' + agentForNode(state, id)).join(', ')}.`);
+      }
+      target = matches[0];
+    }
+    if (!nodePrereqsMet(state, target)) return block('unmet_prerequisites', `${target} is missing required inputs.`);
+    queueWorkflowNode(state, target, msg.id, workflow.enforceEdges ? 'workflow_edge' : 'agent_mention');
+  }
+
+  if (hasPendingRoutingError(state) || hasCurrentRunPendingWork(state)) return;
+  if (terminalReplyCompletesRun(state, msg, source)) {
+    state.done = true;
+    state.final = msg.content;
+  } else {
+    block('incomplete_workflow', 'no eligible next step or unique final answer. Check the edges and required inputs.');
+  }
+}
+
 function processMessageForRouting(state, msg) {
   if (msg.processedForRouting) return;
   msg.processedForRouting = true;
 
-  if (hasWorldCompletionTag(msg.content, state)) {
+  if (!state.workflow.routing && hasWorldCompletionTag(msg.content, state)) {
     // A blocked lane in the same run must surface, so a stop token from another lane does not end the
     // run over it; the reply stays in history and the block is reported instead.
     if (hasPendingRoutingError(state)) return;
@@ -833,6 +969,8 @@ function processMessageForRouting(state, msg) {
     state.pendingHostActions.push(...hostActions);
     return;
   }
+
+  if (isAgent && state.workflow.routing) return routeExplicitReply(state, msg);
 
   let mentions = extractParagraphMentions(msg.content, state, isAgent ? msg.sender : null);
 
@@ -977,6 +1115,12 @@ function contextLimitForAgent(agent) {
 
 function messageAddressesAgent(state, message, agentId) {
   if (message.sender === agentId) return false;
+  // Ordinary text in a fixed step must not expand another agent's scoped context.
+  if (state.workflow.routing && state.agents[message.sender]) {
+    const source = message.metadata.workflowNode;
+    if (state.workflow.routing === 'deterministic' ||
+        (state.workflow.routing === 'guided' && allowedNextNodes(state, source).length <= 1)) return false;
+  }
   return extractParagraphMentions(message.content, state, message.sender).includes(agentId);
 }
 
@@ -1041,6 +1185,10 @@ function workflowHints(state, turn) {
   const node = workflowNode(state, turn.workflowNode);
   const nextNodes = allowedNextNodes(state, turn.workflowNode || null);
   return {
+    ...(state.workflow.routing ? {
+      routing: state.workflow.routing,
+      guidance: routingGuidance(state.workflow, turn.workflowNode, state.world.stopToken)
+    } : {}),
     node: turn.workflowNode || null,
     next: nextNodes.map(nodeId => ({
       node: nodeId,
@@ -1092,7 +1240,7 @@ ${ignoredMentions.length > 0 ? `\nOverridden mentions:\nThe workflow does not al
 Conversation context:
 ${contextMarkdown(context)}
 
-Now produce ONLY @${agent.name}'s next message. Do not explain the protocol. Do not call tools during this agent turn. If you hand off, mention the target agent at the start of its own paragraph and stop after that handoff. If external work is needed, emit an agent-world-host-action JSON block.`;
+Now produce ONLY @${agent.name}'s next message. Do not explain the protocol. Do not call tools during this agent turn. ${workflow.guidance || 'If you hand off, mention the target agent at the start of its own paragraph and stop after that handoff.'} If external work is needed, emit an agent-world-host-action JSON block.`;
 
   return {
     type: 'agent_instruction',
@@ -1215,7 +1363,12 @@ function nextInstruction(state) {
   const pendingTurns = state.pendingTurns.filter(turn => isCurrentRun(state, turn) && turn.status === 'pending');
 
   if (state.workflow.parallelDispatch && pendingTurns.length > 0 && !turnLimitReached(state)) {
-    const undispatched = pendingTurns.filter(turn => !turn.dispatched);
+    let undispatched = pendingTurns.filter(turn => !turn.dispatched);
+    if (state.workflow.routing) {
+      const completed = state.completedTurns.filter(turn => isCurrentRun(state, turn)).length;
+      const inFlight = pendingTurns.length - undispatched.length;
+      undispatched = undispatched.slice(0, Math.max(0, state.world.turnLimit - completed - inFlight));
+    }
     if (undispatched.length === 0) {
       return {
         type: 'idle',
@@ -1558,6 +1711,7 @@ function route({ configPath, statePath, command, turnId, actionId, content }) {
 
 module.exports = {
   CANONICAL_WORKFLOW_TYPES,
+  routingGuidance,
   loadConfig,
   route,
   validateConfig
