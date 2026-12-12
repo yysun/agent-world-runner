@@ -1,4 +1,4 @@
-// `agent-world-runner init` tests: every canonical pattern is generated, loaded by the router, proved with
+// `agent-world init` tests: every canonical pattern is generated, loaded by the router, proved with
 // its routing cases run against the router, and run end to end from a plain chat message with
 // scripted fake backends.
 import assert from 'node:assert/strict';
@@ -115,7 +115,7 @@ for (const id of ids) {
     }
     const config = JSON.parse(readFileSync(path.join(dir, 'agent-world-runner.json'), 'utf8'));
     assert.equal(config.router, undefined);
-    assert.deepEqual(Object.values(config.agents), Object.keys(patterns[id].agents).map(() => ({provider: 'claude'})));
+    assert.deepEqual(Object.values(config.agents), Object.keys(patterns[id].agents).map(() => ({provider: 'codex'})));
 
     const fake = fakeBackend(happy[id]);
     const result = await runWorld(dir, 'Plan a team offsite for twelve people.', fake.adapter);

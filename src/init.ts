@@ -1,6 +1,6 @@
-// agent-world-runner init <pattern>: writes a runnable world for one of the canonical agent-world workflow
+// agent-world init <pattern>: writes a runnable world for one of the canonical agent-world workflow
 // patterns: .agent-world/world.json, one prompt per agent, and agent-world-runner.json with every agent on
-// Claude. It never overwrites: an existing .agent-world/ or agent-world-runner.json stops it before anything
+// Codex. It never overwrites: an existing .agent-world/ or agent-world-runner.json stops it before anything
 // is written, so old router state never mixes with a new world.
 import {existsSync, mkdirSync, writeFileSync} from 'node:fs';
 import path from 'node:path';
@@ -42,7 +42,7 @@ function worldJson(id: string, type: string, pattern: Pattern) {
 export function init(type: string | undefined, dir: string): number {
   const pattern = type && Object.hasOwn(patterns, type) ? patterns[type] : undefined;
   if (!type || !pattern) {
-    console.error(`${type ? `unknown pattern "${type}"` : 'usage: agent-world-runner init <pattern> [--dir <dir>]'}; patterns:\n${patternList()}`);
+    console.error(`${type ? `unknown pattern "${type}"` : 'usage: agent-world init <pattern> [--dir <dir>]'}; patterns:\n${patternList()}`);
     return 1;
   }
   const target = path.resolve(dir), worldDir = path.join(target, '.agent-world'), configFile = path.join(target, 'agent-world-runner.json');
@@ -55,10 +55,10 @@ export function init(type: string | undefined, dir: string): number {
   const write = (file: string, text: string) => { writeFileSync(file, text); written.push(path.relative(process.cwd(), file) || file); };
   write(path.join(worldDir, 'world.json'), JSON.stringify(worldJson(id, type, pattern), null, 2) + '\n');
   for (const name of Object.keys(pattern.agents)) write(path.join(worldDir, 'prompts', `${name}.md`), prompt(name, pattern, type));
-  const agents = Object.fromEntries(Object.keys(pattern.agents).map(name => [name, {provider: 'claude'}]));
+  const agents = Object.fromEntries(Object.keys(pattern.agents).map(name => [name, {provider: 'codex'}]));
   write(configFile, JSON.stringify({agents}, null, 2) + '\n');
 
   console.log(`created world "${id}" (${type}):\n${written.map(file => `  ${file}`).join('\n')}`);
-  console.log(`next: edit providers in agent-world-runner.json (claude, codex or agent-cli, optionally a model), then\n  agent-world-runner chat --world ${path.relative(process.cwd(), target) || '.'}`);
+  console.log(`Agents use Codex by default. Sign in with ChatGPT or edit agent-world-runner.json.\n  agent-world chat --world ${JSON.stringify(path.relative(process.cwd(), target) || '.')}`);
   return 0;
 }

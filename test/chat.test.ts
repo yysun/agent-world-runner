@@ -1,4 +1,4 @@
-// `agent-world-runner chat` and command-word tests: the real command line in a child process, with every agent
+// `agent-world chat` and command-word tests: the real command line in a child process, with every agent
 // on a fake `claude` binary and the real router. Piped stdin covers the line loop; a pseudo-terminal
 // (test/fixtures/pty.py) covers Ctrl-C in raw terminal mode.
 import assert from 'node:assert/strict';
@@ -141,11 +141,11 @@ test('command words: mistyped commands are refused, messages and --world-first c
   assert.equal(calls(bin).length, 0, 'no refused word reached an agent');
   const help = run(['help']);
   assert.equal(help.status, 0);
-  for (const command of ['serve', 'chat', 'init']) assert.match(help.stdout, new RegExp(`agent-world-runner ${command}`));
+  for (const command of ['serve', 'chat', 'init']) assert.match(help.stdout, new RegExp(`agent-world ${command}`));
   for (const args of [['--help'], ['chat', '--help'], ['init', '-h'], ['serve', '--help']]) {
     const result = run(args);
     assert.equal(result.status, 0, args.join(' '));
-    assert.match(result.stdout, /agent-world-runner chat/);
+    assert.match(result.stdout, /agent-world chat/);
   }
 
   const world = claudeWorld();

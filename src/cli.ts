@@ -1,9 +1,10 @@
 #!/usr/bin/env node
-// agent-world-runner command: run an agent-world world's workflow with agents on Claude Code, Codex or agent-cli sessions.
+// agent-world command: run an agent-world world's workflow with agents on Claude Code, Codex or agent-cli sessions.
 // The command word is the first argument that is not an option or an option's value, so `--world`
 // may come first. A lone word that looks like a mistyped command (`server`, `chats`) is refused rather
 // than sent to the agents as a message, because sending it spends real model turns.
 import path from 'node:path';
+import {version} from './version.ts';
 import {killAll} from './adapters/common.ts';
 import {chat} from './chat.ts';
 import {init} from './init.ts';
@@ -12,12 +13,13 @@ import {startServer} from './server.ts';
 import {patterns} from './templates/patterns.ts';
 
 const usage = `usage:
-  agent-world-runner [--world <dir>] "<message>"          send a message and run until the workflow settles
-  agent-world-runner [--world <dir>] --reset              clear the router's run state and saved turns (keeps sessions)
-  agent-world-runner chat [--world <dir>]                 talk to a world, one message per line
-  agent-world-runner init <pattern> [--dir <dir>]         create a world from a workflow pattern (run without one to list them)
-  agent-world-runner serve --world <dir> [--world <dir> ...] [--port <n>]   OpenAI-compatible endpoint on 127.0.0.1
-  agent-world-runner help                                 show this help`;
+  agent-world [--world <dir>] "<message>"          send a message and run until the workflow settles
+  agent-world [--world <dir>] --reset              clear the router's run state and saved turns (keeps sessions)
+  agent-world chat [--world <dir>]                 talk to a world, one message per line
+  agent-world init <pattern> [--dir <dir>]         create a world from a workflow pattern (run without one to list them)
+  agent-world serve --world <dir> [--world <dir> ...] [--port <n>]   OpenAI-compatible endpoint on 127.0.0.1
+  agent-world --version                            show the installed version
+  agent-world help                                 show this help`;
 const valued = new Set(['--world', '--port', '--dir']);
 
 function fail(): number { console.error(usage); return 1; }
@@ -60,7 +62,7 @@ async function serve(argv: string[]): Promise<number> {
   const worlds = (parsed?.options['--world'] || []).map(dir => path.resolve(dir || '.'));
   if (!parsed || parsed.words.length || !worlds.length || !/^\d+$/.test(portArg) || port > 65535) return fail();
   const server = await startServer({worlds, port});
-  console.error(`agent-world-runner serving ${server.models.join(', ')} at http://127.0.0.1:${server.port}/v1`);
+  console.error(`agent-world serving ${server.models.join(', ')} at http://127.0.0.1:${server.port}/v1`);
   // The first SIGINT/SIGTERM shuts down cleanly; a second one exits at once.
   return new Promise(resolve => {
     let stopping = false;
@@ -101,6 +103,8 @@ async function runMessage(argv: string[]): Promise<number> {
 }
 
 async function main(argv: string[]): Promise<number> {
+  if (argv.length === 1 && (argv[0] === '--version' || argv[0] === '-v')) { console.log(version); return 0; }
+  if (!argv.length) { console.log(usage); return 0; }
   let index = -1;
   for (let i = 0; i < argv.length && index < 0; i++) {
     if (valued.has(argv[i])) i++;

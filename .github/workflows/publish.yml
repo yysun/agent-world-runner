@@ -1,0 +1,38 @@
+name: Publish to npm
+
+on:
+  push:
+    tags:
+      - 'v[0-9]+.[0-9]+.[0-9]+'
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency: npm-publish
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+          package-manager-cache: false
+      - name: Check release tag
+        run: |
+          test "$(node -p 'require("./package.json").name')" = agent-world
+          test "$GITHUB_REF_NAME" = "v$(node -p 'require("./package.json").version')"
+      - run: npm ci --ignore-scripts
+      - run: npm test
+      - name: Build and test the release archive
+        run: |
+          npm pack
+          TARBALL="$PWD/agent-world-${GITHUB_REF_NAME#v}.tgz" npm run test:package
+      - name: Publish the tested archive using npm trusted publishing
+        run: npm publish "./agent-world-${GITHUB_REF_NAME#v}.tgz" --access public --tag latest --provenance

@@ -1,5 +1,7 @@
 .agent-world-runner/
 .llm-router/
 node_modules/
+dist/
+/*.tgz
 examples/*/.agent-world/agent-world-state.json
 examples/*/.agent-world/handoffs/

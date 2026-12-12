@@ -1,42 +1,56 @@
-# agent-world-runner
+# agent-world
 
-A lightweight runner for agent-world workflows (formerly llm-router). Choose automatic steps, guided
-decisions or free discussion through [workflow.routing](.docs/agent-world-runner.md#routing).
-Worlds without the field keep their original handoffs. The runner runs each turn on your Claude
-subscription (Claude Code), ChatGPT subscription (Codex) or your own agent-cli (API-key billed,
-read-only tools plus web fetch). Each agent keeps its history and memory in its own backend session;
-the runner stores only the session id.
+Create a team of agents, send it a task, and follow the handoffs in your terminal.
+Choose from ten workflow patterns, including a fixed pipeline, a debate with a judge,
+and parallel reviews. Each agent keeps its own session between messages.
 
-```bash
-cd examples/debate
-node ../../src/cli.ts "Should small teams adopt monorepos?"
-```
+**Upgrading from 0.x?** Version 1 replaces the web server and JavaScript library with
+the workflow CLI. Running `agent-world` now prints help. The library exports,
+`agent-world-cli` and `agent-world-server` are no longer included. Pin
+`agent-world@0.15.0` for those features or run `npx agent-world@0.15.0` for the old web UI.
 
-Start your own world from a workflow pattern, then talk to it one message per line:
+## Start a debate
 
-```bash
-node src/cli.ts init debate-ping-pong-loop --dir ../my-debate
-node src/cli.ts chat --world ../my-debate
-```
-
-Requirements: Node ≥ 22.18, and whichever of `claude` (logged in with a claude.ai subscription),
-`codex` (logged in with ChatGPT) and `agent-cli` (with `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`,
-`GOOGLE_API_KEY`, or `AZURE_OPENAI_API_KEY` and `AZURE_OPENAI_RESOURCE_NAME` set, plus
-`AZURE_OPENAI_API_VERSION` (recommended), or a local Ollama) your agents use. Nothing else needs to
-be cloned.
-
-To chat from a UI such as Open WebUI, serve worlds as an OpenAI-compatible endpoint on 127.0.0.1.
-It has no API key, so any local process or Docker container can use it:
+Use Node.js 22.18 or newer and the Codex CLI signed in with ChatGPT.
+Creating a world writes local files. Sending the first message uses your subscription.
 
 ```bash
-node src/cli.ts serve --world examples/debate
+npm install -g agent-world
+agent-world init debate-ping-pong-loop --dir my-debate
+cd my-debate
+agent-world "Should a team of five adopt a monorepo?"
+agent-world chat
 ```
 
-For development, run `npm run dev` from the repository root. It serves `examples/debate` at
-`http://127.0.0.1:8787/v1` and restarts when server code changes. To use another port, run
-`npm run dev -- --port 8788`.
+In chat, enter one message per line. Use `/help` for commands and `/exit` to quit.
+For a one-off invocation without a global install, try `npx agent-world@1 --help`.
 
-Configuration, the endpoint, sessions, recovery, limits and moving a world from llm-router:
-[.docs/agent-world-runner.md](.docs/agent-world-runner.md).
+## Customize a world
 
-Tests (no network or subscriptions): `npm test`.
+Run `agent-world init` to list patterns. Edit the workflow in `.agent-world/world.json`,
+roles in `.agent-world/prompts/`, and providers or models in `agent-world-runner.json`.
+New worlds use Codex. Existing worlds keep their settings and sessions.
+The runner also supports Claude Code and agent-cli if configured.
+
+## Connect a chat UI
+
+From the world folder, run `agent-world serve --world .` and point the UI at
+`http://127.0.0.1:8787/v1`. The endpoint has no API key. Any local process or Docker
+container that can reach it can use the configured subscriptions or API keys.
+
+See the [runner guide](.docs/agent-world-runner.md) for routing, configuration, recovery,
+and migration from llm-router. The `agent-world-runner` command remains an alias.
+
+## Development
+
+Run `npm ci`, then `npm test` for the offline suite and `npm run test:package` to
+build, pack and install the CLI in a temporary directory. Run `npm run dev` to serve
+`examples/debate` with automatic restarts. Use `npm run dev -- --port 8788` to change the port.
+
+## Publishing
+
+Push a stable version tag such as `v1.0.1` matching the version in `package.json`.
+[GitHub Actions](.github/workflows/publish.yml) runs the tests, installs the packed
+CLI in a clean directory, then publishes that same archive to npm as `latest` with
+provenance. npm trusts `yysun/agent-world-runner` and `publish.yml` through OIDC.
+No npm token is needed in GitHub. Branch pushes and prerelease tags do not publish.

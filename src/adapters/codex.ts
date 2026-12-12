@@ -1,5 +1,6 @@
 // ChatGPT subscription backend: one `codex app-server` process per turn over its stdio JSON-RPC protocol.
 // Adapted from shiqu-docker's codex-runner: ChatGPT login only, every tool feature off, persisted threads.
+import {version} from '../version.ts';
 import {createInterface} from 'node:readline';
 import {stripVTControlCharacters} from 'node:util';
 import {BackendError, SessionLost, cliEnvironment, killGroup, startCli, type Adapter} from './common.ts';
@@ -105,7 +106,7 @@ export function createCodexAdapter(options: {workdir: string; env?: NodeJS.Proce
           }
         });
         void (async () => {
-          await call('initialize', {clientInfo: {name: 'agent_world_runner', version: '0.1.0'}});
+          await call('initialize', {clientInfo: {name: 'agent_world_runner', version}});
           send({method: 'initialized', params: {}});
           const account = await call('account/read', {refreshToken: false});
           if (account.account?.type !== 'chatgpt') throw new BackendError('CHATGPT_LOGIN_REQUIRED');

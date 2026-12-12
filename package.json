@@ -1,19 +1,34 @@
 {
-  "name": "agent-world-runner",
-  "version": "0.1.0",
-  "description": "Run agent-world workflows on Claude and ChatGPT subscriptions or agent-cli, with per-agent backend sessions.",
+  "name": "agent-world",
+  "version": "1.0.0",
+  "description": "Create, run and serve multi-agent workflows from the terminal with per-agent sessions.",
   "type": "module",
-  "private": true,
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/yysun/agent-world-runner.git"
+  },
+  "files": [
+    "dist",
+    ".docs/agent-world-runner.md"
+  ],
   "bin": {
-    "agent-world-runner": "src/cli.ts"
+    "agent-world": "dist/cli.js",
+    "agent-world-runner": "dist/cli.js"
   },
   "engines": {
     "node": ">=22.18"
   },
   "scripts": {
+    "build": "node -e \"require('node:fs').rmSync('dist', {recursive:true,force:true})\" && tsc && node -e \"require('node:fs').chmodSync('dist/cli.js', 0o755)\"",
+    "prepack": "npm run build",
     "dev": "node --watch src/cli.ts serve --world examples/debate",
     "test": "node --test test/*.test.ts test/*.test.cjs",
+    "test:package": "node --test test/package.test.mjs",
     "size": "echo core: && wc -l src/*.ts src/adapters/*.ts && echo templates: && wc -l src/templates/*.ts"
   },
-  "license": "MIT"
+  "license": "MIT",
+  "devDependencies": {
+    "@types/node": "22.20.8",
+    "typescript": "5.9.3"
+  }
 }

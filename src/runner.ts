@@ -29,7 +29,7 @@ export async function run(options: RunOptions): Promise<number> {
   options.signal?.addEventListener('abort', () => stop(new Error('interrupted')), {once: true});
   if (options.signal?.aborted) stop(new Error('interrupted')); // a cancelled request never posts its message
 
-  function serialPerAgent<T>(id: string, task: () => Promise<T>): Promise<T> {
+  function serialPerAgent<T>(id: string, task: () => T | Promise<T>): Promise<T> {
     const next = (agentQueues.get(id) || Promise.resolve()).then(task);
     agentQueues.set(id, next.catch(() => undefined));
     return next;
@@ -51,7 +51,7 @@ export async function run(options: RunOptions): Promise<number> {
       case 'blocked': phase.outcome = outcome = 'blocked'; output.notice(`blocked (${result.code}): ${result.reason}`); return;
       case 'idle': {
         const unknown = (result.awaitingTurns || []).filter((id: string) => !inProcess.has(id) && !state.hasInflight(id));
-        if (unknown.length) { phase.outcome = outcome = 'stuck'; output.notice(`router is waiting for turns this runner does not have (${unknown.join(', ')}); run agent-world-runner --reset`); }
+        if (unknown.length) { phase.outcome = outcome = 'stuck'; output.notice(`router is waiting for turns this runner does not have (${unknown.join(', ')}); run agent-world --reset`); }
         return;
       }
       default: throw new Error(`unexpected router result type "${result?.type}"`);

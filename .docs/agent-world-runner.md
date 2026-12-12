@@ -4,8 +4,8 @@ Renamed from llm-router on 2026-12-11 (see [Moving a world from llm-router](#mov
 
 Runs an agent-world world from the command line, or serves it to a chat UI as an OpenAI-compatible
 endpoint, with each agent on a Claude subscription (Claude Code CLI), a ChatGPT subscription (Codex
-CLI) or the user's own agent-cli (billed to an API key). It needs nothing but this repository and
-Node.
+CLI) or the user's own agent-cli (billed to an API key). Install the CLI with `npm install -g agent-world` on Node.js 22.18 or newer.
+The `agent-world-runner` alias, config files, state and environment variables keep their names.
 
 The router decides who speaks next (workflow graph, `@mention` rules, fan-in, stop token, blocks);
 the runner only executes the turns it returns. The router is `src/router/agent-world-router.cjs`, a
@@ -18,15 +18,16 @@ and ollama/gemma4:e4b), Node 22.23.
 
 ## Usage
 
+Run `agent-world` for help and `agent-world --version` for the installed version.
 Run from a folder that holds `.agent-world/world.json` (or pass `--world <dir>`; options may come
 before or after the command word):
 
 ```bash
-node /path/to/agent-world-runner/src/cli.ts "Should small teams adopt monorepos?"
+agent-world "Should small teams adopt monorepos?"
 ```
 
 ```bash
-node /path/to/agent-world-runner/src/cli.ts --reset
+agent-world --reset
 ```
 
 - Agent messages print to stdout as `@<agent> (<provider>/<model>):`; the router's final content
@@ -45,19 +46,19 @@ node /path/to/agent-world-runner/src/cli.ts --reset
   Anything else is a message. A one-word message close to a command (one letter away, or two when
   both the word and the command have five letters or more, from `serve`, `chat`, `init` or `reset`; for example `server`,
   `chats`, `int`, `reset`), alone or followed only by options or a pattern id, is refused with a
-  "did you mean" hint and never sent. Longer unquoted messages run (`agent-world-runner what is a
-  monorepo`); a message starting with a command word must be quoted (`agent-world-runner "serve me a
+  "did you mean" hint and never sent. Longer unquoted messages run (`agent-world what is a
+  monorepo`); a message starting with a command word must be quoted (`agent-world "serve me a
   plan"`). An option the command does not take (`chat --port 1`) prints usage and exits 1.
 - Exit codes: `0` done or settled idle, `2` blocked by the workflow, `1` any error.
 - `AGENT_WORLD_RUNNER_DEBUG=1` prints each turn's text and session id to stderr.
 - `AGENT_WORLD_RUNNER_TURN_TIMEOUT_MS` sets the per-turn timeout (default 10 minutes).
-- Node ≥ 22.18 runs the TypeScript sources directly. Run from a clone (or `npm link`); Node does not
-  strip types for files installed under `node_modules`.
+- The npm package ships compiled JavaScript. In a checkout, use `node src/cli.ts` in place of
+  `agent-world` or run `npm ci && npm run build` before `npm link`.
 
 ## Serving an OpenAI-compatible endpoint
 
 ```bash
-node /path/to/agent-world-runner/src/cli.ts serve --world examples/debate --port 8787
+agent-world serve --world my-world --port 8787
 ```
 
 - Listens on `127.0.0.1` only (default port 8787; `--world` can repeat). The server refuses to start
@@ -116,10 +117,10 @@ Connecting a UI (try a scratch copy of a world first, since every request enters
 ## Chat
 
 ```bash
-node /path/to/agent-world-runner/src/cli.ts chat --world examples/debate
+agent-world chat --world my-world
 ```
 
-Each line typed is one message, run exactly like `agent-world-runner "<message>"`, so agents continue
+Each line typed is one message, run exactly like `agent-world "<message>"`, so agents continue
 their sessions across lines. The world's lock is held only while a message runs; `serve` or a
 command run can use the world between messages. A bad world fails at startup (exit 1); a blocked
 run, a backend error or a locked world prints the reason and the chat continues.
@@ -129,18 +130,18 @@ run, a backend error or a locked world prints the reason and the chat continues.
 - Ctrl-C stops the running message and kills its backend CLIs; unfinished turns resume with the
   next message. A second Ctrl-C while it is still stopping exits at once (130). Ctrl-C at an empty
   prompt ends the chat; on a partly typed line it clears the line.
-- Piped input works (no prompt is shown): `printf 'First\nSecond\n' | agent-world-runner chat`.
+- Piped input works (no prompt is shown): `printf 'First\nSecond\n' | agent-world chat`.
 
 ## Creating a world
 
 ```bash
-node /path/to/agent-world-runner/src/cli.ts init direct-handoff --dir my-world
+agent-world init direct-handoff --dir my-world
 ```
 
 `init` with no pattern lists the ten patterns: broadcast, direct-handoff, multi-agent-fan-out,
 fan-in-collector, sequential-pipeline, intent-router, fsm-state-token, debate-ping-pong-loop,
 orchestrator-worker and free-mention. It writes `.agent-world/world.json` (world id from the folder
-name), each agent's prompt and `agent-world-runner.json` with every agent on `claude`; edit the
+name), each agent's prompt and `agent-world-runner.json` with every agent on `codex`; edit the
 file to use other backends. It refuses (exit 1, nothing written) when `.agent-world/` or `agent-world-runner.json` already exists.
 
 - Generated prompts include the role, task and routing instructions for each step.

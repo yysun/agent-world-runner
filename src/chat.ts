@@ -25,7 +25,8 @@ export async function chat(world: string): Promise<number> {
       process.stderr.write('\nnotice: interrupted; unfinished turns resume on the next message\n');
       controller.abort(); killAll();
     } else if (rl.line) {
-      rl.write(null, {ctrl: true, name: 'e'}); rl.write(null, {ctrl: true, name: 'u'});
+      // TERM=dumb ignores readline's Ctrl-E/Ctrl-U shortcuts. Clear both fields together.
+      Object.assign(rl, {line: '', cursor: 0});
       process.stdout.write('\n'); rl.prompt();
     } else rl.close();
   };

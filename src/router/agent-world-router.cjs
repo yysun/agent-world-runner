@@ -1708,6 +1708,7 @@ if (require.main === module) {
 
 // In-process entry for agent-world-runner: the same work as one `file` request, returning the result
 // instead of writing it. Paths must be absolute so the cwd and AGENT_WORLD_* defaults never apply.
+/** @param {{configPath: string, statePath: string, command: string, turnId?: string, actionId?: string, content?: unknown}} request */
 function route({ configPath, statePath, command, turnId, actionId, content }) {
   for (const [name, value] of [['configPath', configPath], ['statePath', statePath]]) {
     if (typeof value !== 'string' || !path.isAbsolute(value)) throw new Error(`route() needs an absolute ${name}`);
