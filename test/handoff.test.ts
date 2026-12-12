@@ -71,7 +71,8 @@ test('a recovered run reaching done does not hide a stall of the new message', a
 });
 
 test('"is working" prints once per backend turn, once across a lost-session retry, and not for a saved answer', async () => {
-  const dir = makeWorld('debate'), fake = fakeBackend(debate);
+  const dir = makeWorld('debate', (_world, config) => { config.agents.pro = {provider: 'claude', model: 'sonnet'}; });
+  const fake = fakeBackend(debate);
   const first = await runWorld(dir, 'Q', fake.adapter);
   assert.deepEqual(working(first.text), ['working: @pro', 'working: @con', 'working: @judge']);
   assert.match(first.text, /working: @pro \(claude\/sonnet\)/);

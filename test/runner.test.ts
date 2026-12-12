@@ -201,7 +201,8 @@ test('removing an agent\'s sessions.json entry between runs starts a new session
 });
 
 test('a changed provider starts a new session with a notice; another backend failure keeps the session', async () => {
-  const dir = makeWorld('debate'), fake = fakeBackend({...debate, con: [...debate.con, new BackendError('RATE_LIMITED'), ...debate.con]});
+  const dir = makeWorld('debate', (_world, config) => { config.agents.pro = {provider: 'claude'}; });
+  const fake = fakeBackend({...debate, con: [...debate.con, new BackendError('RATE_LIMITED'), ...debate.con]});
   await runWorld(dir, 'Question one', fake.adapter);
   const first = sessionsOf(dir);
   assert.equal((await runWorld(dir, 'Question two', fake.adapter)).code, 1);
@@ -217,7 +218,8 @@ test('a changed provider starts a new session with a notice; another backend fai
 });
 
 test('sessions.json from the previous version is reused and rewritten with only provider and session id', async () => {
-  const dir = makeWorld('debate'), fake = fakeBackend(debate);
+  const dir = makeWorld('debate', (_world, config) => { config.agents.pro = {provider: 'claude'}; });
+  const fake = fakeBackend(debate);
   mkdirSync(path.join(dir, '.agent-world-runner'), {recursive: true});
   const old = {agents: {pro: {provider: 'claude', model: 'sonnet', promptHash: 'abc', sessionId: 'old-pro', seen: ['message_0001:x']},
     con: {provider: 'codex', model: '', promptHash: 'def', seen: []}, retired: {provider: 'claude', model: '', promptHash: 'g', sessionId: 'old-retired', seen: []}}};
