@@ -61,7 +61,7 @@ test('claude: the recorded missing-session error is SessionLost; other failures 
   await assert.rejects(claudeFake('crash').adapter.send(input({sessionId: '35e86f62-7ab6-4595-bdb0-90b6b8119b27'})), (error: Error) => error instanceof BackendError);
 });
 
-function codexFake(mode: 'ok' | 'apikey' | 'lost' | 'busy' | 'tool' | 'unavailable') {
+function codexFake(mode: 'ok' | 'apikey' | 'lost' | 'busy' | 'tool' | 'unavailable' | 'retry' | 'exhausted') {
   const dir = folder();
   const bin = fakeBin(dir, 'codex', `
 const mode = ${JSON.stringify(mode)}, out = m => process.stdout.write(JSON.stringify(m) + '\\n');
@@ -82,6 +82,24 @@ require('readline').createInterface({input: process.stdin}).on('line', line => {
   else if (m.method === 'mcpServerStatus/list') ok({data: []});
   else if (m.method === 'turn/start') {
     ok({}); const threadId = m.params.threadId;
+    if (mode === 'retry' || mode === 'exhausted') {
+      const error = {message: 'Reconnecting... 1/5', codexErrorInfo: {responseStreamDisconnected: {httpStatusCode: 429}}, additionalDetails: 'sensitive'};
+      const params = {threadId, turnId: 't1', willRetry: true, error};
+      if (mode === 'exhausted') {
+        out({method: 'error', params: {...params, willRetry: false}});
+        return out({method: 'turn/completed', params: {threadId, turn: {id: 't1', status: 'failed', error}}});
+      }
+      out({method: 'error', params: {...params, threadId: 'other'}});
+      out({method: 'error', params});
+      out({method: 'error', params});
+      console.error('WARN \\x1b[2mcodex_core::responses_retry\\x1b[0m: stream disconnected - retrying sampling request (1/5 in 420.999084375s)... turn_id=t1 sensitive');
+      out({method: 'error', params: {...params, error: {...error, message: 'Reconnecting... 2/5'}}});
+      out({method: 'error', params: {...params, error: {message: 'Reconnecting... 3/5', codexErrorInfo: {responseStreamDisconnected: {httpStatusCode: 503}}}}});
+      return setTimeout(() => {
+        out({method: 'item/completed', params: {threadId, item: {type: 'agentMessage', text: 'recovered'}}});
+        out({method: 'turn/completed', params: {threadId, turn: {id: 't1', status: 'completed'}}});
+      }, 250);
+    }
     if (mode === 'tool') out({method: 'item/started', params: {threadId, item: {type: 'commandExecution'}}});
     out({method: 'item/completed', params: {threadId, item: {type: 'agentMessage', text: 'hi from codex'}}});
     out({method: 'turn/completed', params: {threadId, turn: {id: 't1', status: 'completed'}}});
@@ -118,6 +136,26 @@ test('codex: an active writer keeps the thread recoverable', async () => {
 
 test('codex: a tool item fails the turn', async () => {
   await assert.rejects(codexFake('tool').send(input()), /UNEXPECTED_TOOL/);
+});
+
+test('codex: show each 429 retry once, with only the matching delay and no raw diagnostics', async () => {
+  const notices: string[] = [];
+  const reply = await codexFake('retry').send(input({timeoutMs: 600000, notice: (text: string) => notices.push(text)}));
+  assert.equal(reply.text, 'recovered');
+  assert.equal(notices.length, 2);
+  assert.match(notices[0], /rate limit \(HTTP 429\).*1\/5 at \d\d:\d\d:\d\d .+ \(in 7m 1s\)/);
+  assert.match(notices[1], /2\/5 pending.*no retry time/);
+  assert.doesNotMatch(notices.join(''), /sensitive/);
+});
+
+test('codex: a terminal 429 reports that automatic retries ended', async () => {
+  await assert.rejects(codexFake('exhausted').send(input({notice: assert.fail})), /rate limit .*Automatic retries ended/);
+});
+
+test('codex: warn when the scheduled retry falls beyond the turn timeout', async () => {
+  const notices: string[] = [];
+  await codexFake('retry').send(input({notice: (text: string) => notices.push(text)}));
+  assert.match(notices[0], /Retry scheduled for .*after the turn timeout at/);
 });
 
 

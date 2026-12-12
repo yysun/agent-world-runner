@@ -4,7 +4,8 @@
 import {spawn, type ChildProcess} from 'node:child_process';
 import type {AgentConfig} from '../config.ts';
 
-export type SendInput = {id: string; sessionId?: string; systemPrompt: string; text: string; agent: AgentConfig; timeoutMs: number; signal?: AbortSignal};
+export type SendInput = {id: string; sessionId?: string; systemPrompt: string; text: string; agent: AgentConfig; timeoutMs: number; signal?: AbortSignal;
+  notice?: (text: string) => void};
 export type SendOutput = {sessionId: string; text: string; model: string};
 export type Adapter = {send(input: SendInput): Promise<SendOutput>};
 
@@ -24,7 +25,7 @@ export function killGroup(child: ChildProcess) {
 }
 export function killAll() { for (const child of running) killGroup(child); }
 
-// Starts a CLI in its own process group; stderr may hold user content or credentials, so it is discarded.
+// Starts a CLI in its own process group. Never forward raw stderr, which may contain credentials.
 export function startCli(bin: string, args: string[], options: {cwd: string; env: NodeJS.ProcessEnv; timeoutMs: number; signal?: AbortSignal; onFail: (error: Error) => void}) {
   const child = spawn(bin, args, {cwd: options.cwd, env: options.env, stdio: ['pipe', 'pipe', 'pipe'], detached: true});
   running.add(child);

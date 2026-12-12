@@ -94,7 +94,8 @@ export async function run(options: RunOptions): Promise<number> {
       const text = turnText(instruction, {fresh: !current, isOwn});
       output.debug(`turn ${entry.turnId} @${id} session=${current?.sessionId || '(new)'}\n${text}`);
       const reply = await options.adapters[agent.provider].send({id, sessionId: current?.sessionId, systemPrompt: String(instruction.systemPrompt ?? ''),
-        text, agent, timeoutMs: options.timeoutMs || 600000, signal: options.signal});
+        text, agent, timeoutMs: options.timeoutMs || 600000, signal: options.signal,
+        notice: message => output.notice(`@${id} · ${message}`)});
       return {reply, record: {provider: agent.provider, sessionId: reply.sessionId}};
     };
     let outcome;

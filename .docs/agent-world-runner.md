@@ -110,6 +110,10 @@ Connecting a UI (try a scratch copy of a world first, since every request enters
   (Open WebUI: Admin → Settings → Interface; LibreChat: `titleConvo: false` on the endpoint).
 - A workflow can take minutes; raise the UI's client timeout if it gives up first (Open WebUI:
   `AIOHTTP_CLIENT_TIMEOUT`). Streaming replies send a keep-alive comment every 15 seconds.
+- When Codex retries a rate-limited request (HTTP 429), streaming chats show which agent is
+  waiting and the retry attempt. When the CLI reports a delay, the notice includes the wait
+  and the retry time in the runner's time zone. It warns if the turn will time out first.
+  Non-streaming clients receive notices with the finished reply. Codex controls the retries.
 
 ## Chat
 

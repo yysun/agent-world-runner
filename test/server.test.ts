@@ -98,6 +98,33 @@ test('a streaming reply sends a role chunk, each agent message, a stop chunk and
   } finally { await server.close(); }
 });
 
+test('Harness receives a retry notice while the agent is still waiting', async () => {
+  let release!: () => void;
+  const waiting = new Promise<void>(resolve => { release = resolve; });
+  const adapter: Adapter = {async send(input) {
+    input.notice?.('Codex rate limit (HTTP 429). Automatic retry 1/5 at 10:23:02 EST (in 7m 1s).');
+    await waiting;
+    return {sessionId: 'fake', model: 'fake', text: 'Ready.\n<world>pass</world>'};
+  }};
+  const server = await startServer({worlds: [makeWorld('debate')], port: 0, adapters: switchable(adapter).factory});
+  try {
+    let partial = '';
+    const pending = request(server.port, {
+      method: 'POST', path: '/v1/chat/completions',
+      headers: {'content-type': 'application/json', 'user-agent': 'deepseek-harness/1.0'},
+      body: JSON.stringify({model: 'debate', stream: true, messages: [user('hi')]}),
+      onResponse: (_req, res) => res.on('data', chunk => { partial += chunk; }),
+    });
+    await until(() => partial.includes('10:23:02'), 'retry time before the backend resumes');
+    assert.match(partial, /> @pro · Codex rate limit/);
+    assert.doesNotMatch(partial, /Ready|\[DONE\]/);
+    release();
+    const reply = await pending;
+    assert.equal(events(reply.text).filter(event => event.includes('Ready.')).length, 1);
+    assert.equal(events(reply.text).at(-1), '[DONE]');
+  } finally { release(); await server.close(); }
+});
+
 test('a non-streaming reply is a chat.completion; a follow-up sends only the last user message and keeps sessions', async () => {
   const dir = makeWorld('debate'), fake = fakeBackend(debate);
   const server = await startServer({worlds: [dir], port: 0, adapters: switchable(fake.adapter).factory});
