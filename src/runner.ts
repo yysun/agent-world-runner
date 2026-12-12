@@ -18,6 +18,8 @@ const denial = {status: 'denied', summary: 'agent-world-runner does not execute 
 export async function run(options: RunOptions): Promise<number> {
   const {config, state, router, output} = options;
   const sessions = state.loadSessions();
+  // Parallel completions can both return the same pending host action before either is handled.
+  const deniedActions = new Set<string>();
   const agentQueues = new Map<string, Promise<unknown>>(), inProcess = new Set<string>();
   let fatal: Error | undefined, stopping = false, outcome: 'done' | 'blocked' | 'stuck' | undefined;
   // Track the requested message's outcome, including recovery when the request is a retry.
@@ -39,6 +41,9 @@ export async function run(options: RunOptions): Promise<number> {
       case 'agent_instruction_batch': return dispatch(result.turns || []);
       case 'host_action': {
         if (stopping) { output.notice(`@${result.requestedBy} asked for host action "${result.kind}"; left pending (the run is stopping)`); return; }
+        const key = JSON.stringify([result.runId, result.actionId]);
+        if (deniedActions.has(key)) return;
+        deniedActions.add(key);
         output.notice(`@${result.requestedBy} asked for host action "${result.kind}"; denied (agent-world-runner does not run host actions)`);
         return handle(await router.completeAction(result.actionId, denial, result.responseContract));
       }

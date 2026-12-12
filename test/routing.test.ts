@@ -131,3 +131,48 @@ test('router file-host guidance describes the automatic step and guided fork', a
   const reviewer = await router.completeTurn(writer.turnId, 'Draft');
   assert.match(reviewer.hostInstruction, /Choose exactly one/);
 });
+
+test('a human mention cannot start a collector before its required work', async () => {
+  const dir = makeWorld('fanout', w => {
+    w.workflow.routing = 'deterministic';
+    w.workflow.edges.human = ['lead', 'collector'];
+  });
+  const fake = fakeBackend({lead: ['Plan'], a: ['A'], b: ['B'], collector: ['Combined']});
+  const r = await runWorld(dir, '@lead\n@collector', fake.adapter);
+  assert.deepEqual(r.order, ['lead', 'a', 'b', 'collector']);
+  assert.match(r.text, /final: Combined/);
+});
+
+test('parallel host denial runs once and waits for actual work before collecting', async () => {
+  const fake = fakeBackend({lead: ['Plan'], a: ['```agent-world-host-action\n{"kind":"check"}\n```', 'After denial'],
+    b: ['Second lane'], collector: ['Combined']});
+  const r = await runWorld(parallel(), 'Go', fake.adapter);
+  assert.equal(r.code, 0, r.text);
+  assert.deepEqual(r.order, ['lead', 'a', 'b', 'a', 'collector']);
+  assert.equal(r.lines.filter(line => line.includes('asked for host action')).length, 1);
+  assert.match(fake.calls.at(-1)!.text, /After denial/);
+  assert.match(r.text, /final: Combined/);
+});
+
+test('budget-deferred branches are not lost turns', async () => {
+  const dir = makeWorld('fanout', w => {
+    w.workflow.routing = 'deterministic';
+    w.world.turnLimit = 3;
+    w.workflow.nodes.extra = {agent: 'b'};
+    w.workflow.edges.lead.push('extra');
+    w.workflow.edges.extra = ['collector'];
+    w.workflow.nodes.collector.requires.push('extra');
+  });
+  const fake = fakeBackend({lead: ['Plan'], a: ['A'], b: ['B']});
+  const r = await runWorld(dir, 'Go', fake.adapter);
+  assert.equal(r.code, 2, r.text);
+  assert.equal(r.order.length, 3);
+  assert.match(r.text, /turn_limit_reached/);
+  assert.doesNotMatch(r.text, /--reset/);
+});
+
+test('an email address in a review decision is ordinary text', async () => {
+  const fake = fakeBackend({pro: ['Draft'], con: ['@judge Include person@example.org.'], judge: ['Published']});
+  const r = await runWorld(review(), 'Go', fake.adapter);
+  assert.match(r.text, /final: Published/);
+});

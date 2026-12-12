@@ -873,7 +873,7 @@ function explicitChoices(state, content) {
   for (const line of text.split(/\r?\n/)) {
     if (!mentionLabelCandidatesFromLine(line).length) continue;
     choices.push(resolveMentionTargetFromLine(state, line));
-    if (/@[A-Za-z].*@[A-Za-z]/.test(line)) choices.push(null);
+    if (/@[A-Za-z].*[\s,;:]@[A-Za-z]/.test(line)) choices.push(null);
   }
   return choices;
 }
@@ -881,15 +881,17 @@ function explicitChoices(state, content) {
 // Reconsider earlier edges when a prerequisite finishes. The last input need not be the
 // node that originally requested the join. Only final replies count, never host requests.
 function scheduleDeterministic(state) {
-  const requests = new Set(state.pendingHostActions.filter(a => isCurrentRun(state, a)).map(a => a.sourceMessageId));
+  const busy = new Set([...state.pendingTurns, ...state.pendingHostActions]
+    .filter(item => isCurrentRun(state, item) && item.status === 'pending')
+    .map(item => item.workflowNode));
   const replies = new Map();
   for (const m of state.messages) {
-    if (isCurrentRun(state, m) && m.metadata.turnId && !requests.has(m.id)) replies.set(m.metadata.workflowNode, m);
+    if (isCurrentRun(state, m) && m.metadata.turnId && !busy.has(m.metadata.workflowNode)) replies.set(m.metadata.workflowNode, m);
   }
   let waiting = false;
   for (const [source, message] of replies) {
     for (const target of allowedNextNodes(state, source)) {
-      if (replies.has(target)) continue;
+      if (replies.has(target) || busy.has(target)) continue;
       const required = workflowNode(state, target).requires || [];
       if (required.every(id => replies.has(id))) queueWorkflowNode(state, target, message.id, 'workflow_edge');
       else waiting = true;
@@ -986,6 +988,7 @@ function processMessageForRouting(state, msg) {
       const candidates = Object.entries(state.workflow.nodes)
         .filter(([nodeId, node]) => mentions.includes(node.agent))
         .filter(([nodeId]) => {
+          if (state.workflow.routing && !nodePrereqsMet(state, nodeId)) return false;
           if (Array.isArray(humanEdges)) return humanEdges.includes(nodeId);
           return nodeId === state.workflow.entry || nodePrereqsMet(state, nodeId);
         })
@@ -996,6 +999,11 @@ function processMessageForRouting(state, msg) {
       }
     }
     if (state.workflow.entry) {
+      if (state.workflow.routing && !nodePrereqsMet(state, state.workflow.entry)) {
+        queueRoutingError(state, {code: 'unmet_prerequisites', sourceMessageId: msg.id,
+          reason: `Entry ${state.workflow.entry} is missing required inputs.`});
+        return;
+      }
       // The DAG wins, but never silently: tell the host which explicit mentions it overrode.
       // Only the human's own mentions count here; a world.mainAgent fallback was never typed.
       const ignoredMentions = explicitMentions.filter(target => agentForNode(state, state.workflow.entry) !== target);
@@ -1374,7 +1382,7 @@ function nextInstruction(state) {
         type: 'idle',
         world: state.world.name,
         runId: state.currentRunId,
-        awaitingTurns: pendingTurns.map(turn => turn.id),
+        awaitingTurns: pendingTurns.filter(turn => turn.dispatched).map(turn => turn.id),
         hostInstruction: 'Every pending Agent World turn has already been dispatched. Complete the outstanding turns before asking for more work.'
       };
     }
