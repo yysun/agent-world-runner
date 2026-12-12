@@ -1,56 +1,110 @@
 # agent-world
 
-Create a team of agents, send it a task, and follow the handoffs in your terminal.
-Choose from ten workflow patterns, including a fixed pipeline, a debate with a judge,
-and parallel reviews. Each agent keeps its own session between messages.
+Run multi-agent workflows from your terminal. Give two agents a proposal to debate,
+watch them challenge each other, and get a verdict from a third agent. Each agent
+keeps its own session, so you can follow up without repeating the brief.
 
-**Upgrading from 0.x?** Version 1 replaces the web server and JavaScript library with
-the workflow CLI. Running `agent-world` now prints help. The library exports,
-`agent-world-cli` and `agent-world-server` are no longer included. Pin
-`agent-world@0.15.0` for those features or run `npx agent-world@0.15.0` for the old web UI.
+[Install from npm](https://www.npmjs.com/package/agent-world) · [Workflow patterns](#choose-a-workflow) · [Runner guide](.docs/agent-world-runner.md) · [Upgrading from 0.x](#upgrading-from-0x)
 
-## Start a debate
+## Run your first debate
 
-Use Node.js 22.18 or newer and the Codex CLI signed in with ChatGPT.
-Creating a world writes local files. Sending the first message uses your subscription.
+You need **Node.js 22.18 or newer** and the **Codex CLI signed in with ChatGPT**.
+Creating a world only writes local files. Sending a message uses your subscription
+for each agent turn.
 
 ```bash
 npm install -g agent-world
 agent-world init debate-ping-pong-loop --dir my-debate
 cd my-debate
-agent-world "Should a team of five adopt a monorepo?"
-agent-world chat
+agent-world "Should our team of five move three services into one monorepo?"
 ```
 
-In chat, enter one message per line. Use `/help` for commands and `/exit` to quit.
-For a one-off invocation without a global install, try `npx agent-world@1 --help`.
+`@pro` makes the case for the move. `@con` challenges it and chooses whether to
+start another round or call `@judge`. Look for the verdict under `== done ==`.
 
-## Customize a world
+Run `agent-world chat` in the same folder and ask *What if each service has a
+different release schedule?* Enter one message per line. Type `/exit` to quit.
 
-Run `agent-world init` to list patterns. Edit the workflow in `.agent-world/world.json`,
-roles in `.agent-world/prompts/`, and providers or models in `agent-world-runner.json`.
-New worlds use Codex. Existing worlds keep their settings and sessions.
-The runner also supports Claude Code and agent-cli if configured.
+To skip the global install, replace `agent-world` with `npx agent-world@1` in
+any command. Try `npx agent-world@1 --help` to see the commands.
 
-## Connect a chat UI
+## Choose a workflow
 
-From the world folder, run `agent-world serve --world .` and point the UI at
-`http://127.0.0.1:8787/v1`. The endpoint has no API key. Any local process or Docker
-container that can reach it can use the configured subscriptions or API keys.
+A **world** is a folder containing the agents, their instructions, and the rules
+for who speaks next. Run `agent-world init` to list all ten patterns. To create
+another world, use `agent-world init <pattern> --dir <folder>`.
 
-See the [runner guide](.docs/agent-world-runner.md) for routing, configuration, recovery,
-and migration from llm-router. The `agent-world-runner` command remains an alias.
+| If you want to… | Use this pattern |
+| --- | --- |
+| Have one agent brief another who writes the answer | `direct-handoff` |
+| Move a task through planning, implementation, and review in order | `sequential-pipeline` |
+| Send a request to exactly one specialist | `intent-router` |
+| Get a verdict after hearing both sides | `debate-ping-pong-loop` |
+| Run QA and security reviews in parallel, then combine findings | `multi-agent-fan-out` |
+| Send the same brief to three agents and combine their replies | `broadcast` |
+| Require both research and analysis before the final answer | `fan-in-collector` |
+| Let a lead split the work between two agents | `orchestrator-worker` |
+| Move between explicit plan, execute, and review states | `fsm-state-token` |
+| Let agents choose who speaks next without a fixed sequence | `free-mention` |
 
-## Development
+## Work with an existing world
 
-Run `npm ci`, then `npm test` for the offline suite and `npm run test:package` to
-build, pack and install the CLI in a temporary directory. Run `npm run dev` to serve
-`examples/debate` with automatic restarts. Use `npm run dev -- --port 8788` to change the port.
+These commands assume you are in the world folder. From elsewhere, pass
+`--world <folder>` instead of using the current directory.
 
-## Publishing
+| Command | What it does |
+| --- | --- |
+| `agent-world "Your question"` | Run one request and print each turn. |
+| `agent-world chat` | Continue the conversation. Use `/help`, `/reset`, or `/exit` inside chat. |
+| `agent-world --reset` | Clear workflow state and saved turns. **Agent memory is preserved.** |
+| `agent-world serve --world .` | Expose the world to a local chat UI. |
 
-Push a stable version tag such as `v1.0.1` matching the version in `package.json`.
-[GitHub Actions](.github/workflows/publish.yml) runs the tests, installs the packed
-CLI in a clean directory, then publishes that same archive to npm as `latest` with
-provenance. npm trusts `yysun/agent-world-runner` and `publish.yml` through OIDC.
-No npm token is needed in GitHub. Branch pushes and prerelease tags do not publish.
+If a run is interrupted, the next message resumes unfinished turns. Use
+`--reset` if you want to discard that work. See [recovery and state](.docs/agent-world-runner.md#recovery-and-state).
+
+### Customize the agents
+
+- Edit `.agent-world/prompts/judge.md` to change how the debate is decided.
+- Edit `.agent-world/world.json` to change the [routing rules](.docs/agent-world-runner.md#routing) or turn limit.
+- Edit `agent-world-runner.json` to set a provider or model for each agent.
+  New worlds use Codex. [Backend options](.docs/agent-world-runner.md#backends) also include Claude Code and agent-cli.
+
+### Connect a chat UI
+
+From `my-debate`, run `agent-world serve --world .`. Set the OpenAI-compatible
+base URL to `http://127.0.0.1:8787/v1` and select `my-debate` as the model.
+To check which worlds are available, run `curl http://127.0.0.1:8787/v1/models`
+in another terminal.
+
+**The endpoint has no authentication.** Any local process or Docker container
+that can reach it can use your configured subscriptions or API keys. Stop the
+server with Ctrl-C when you finish. See the [endpoint guide](.docs/agent-world-runner.md#serving-an-openai-compatible-endpoint).
+
+## Upgrading from 0.x
+
+**Version 1 replaces the web UI and JavaScript library with the workflow CLI.**
+Running `agent-world` now prints help. Pin `agent-world@0.15.0` if you need
+the library exports, `agent-world-cli`, or `agent-world-server`. To launch the
+old web UI, run `npx agent-world@0.15.0`.
+
+Already using `agent-world-runner`? That command remains an alias. Your world
+files, settings, and sessions stay in place. For older `llm-router` worlds,
+follow the [migration guide](.docs/agent-world-runner.md#moving-a-world-from-llm-router).
+
+## Development and releases
+
+From a checkout, run `npm ci` followed by `npm test` for the offline suite.
+`npm run test:package` builds the CLI and tests a clean install of the npm archive.
+`npm run dev` serves `examples/debate` and restarts on code changes. Use
+`npm run dev -- --port 8788` to change the port.
+
+To publish a stable patch from a clean, up-to-date `main` branch, run
+
+```bash
+tag=$(npm version patch) && git push origin main "refs/tags/$tag"
+```
+
+The [publish workflow](https://github.com/yysun/agent-world-runner/actions/workflows/publish.yml)
+checks that the stable tag matches `package.json`, runs the tests, and publishes
+the tested archive to npm as `latest` with signed provenance. It uses npm trusted
+publishing through GitHub OIDC. Branch pushes alone and prerelease tags do not publish.
