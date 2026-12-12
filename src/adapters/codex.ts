@@ -50,7 +50,10 @@ export function createCodexAdapter(options: {workdir: string; env?: NodeJS.Proce
           if ((message.method === 'item/started' || message.method === 'item/completed') && toolItems.includes(item?.type)) { finish(new BackendError('UNEXPECTED_TOOL')); return; }
           if (message.method === 'item/completed' && item?.type === 'agentMessage') answer = item.text || '';
           if (message.method === 'turn/completed') {
-            if (message.params.turn?.status !== 'completed') finish(new BackendError('GENERATION_FAILED'));
+            const turn = message.params.turn;
+            if (turn?.error?.codexErrorInfo === 'modelNotFound' || turn?.error?.codexErrorInfo === 'model_not_found') {
+              finish(new BackendError(`MODEL_NOT_FOUND: Codex cannot use ${model} with this account. Check the agent's model setting.`));
+            } else if (turn?.status !== 'completed') finish(new BackendError('GENERATION_FAILED'));
             else if (!answer) finish(new BackendError('EMPTY_OUTPUT'));
             else finish(undefined, {sessionId: threadId, text: answer, model});
           }
@@ -66,11 +69,27 @@ export function createCodexAdapter(options: {workdir: string; env?: NodeJS.Proce
           const isolation = {cwd: options.workdir, approvalPolicy: 'never', sandbox: 'read-only', modelProvider: 'openai',
             ...(input.agent.model ? {model: input.agent.model} : {}),
             config: {forced_login_method: 'chatgpt', mcp_servers: Object.fromEntries(servers.map(name => [name, {enabled: false}]))}};
+          // Codex applies its configured model on both start and resume. Override an
+          // inherited model only when the complete account catalog rules it out.
+          const inherited = config.config?.model;
+          if (!input.agent.model && inherited) {
+            const catalog = await call('model/list', {limit: 100});
+            if (!catalog.nextCursor && !catalog.data.some((m: any) => m.model === inherited || m.id === inherited)) {
+              const fallback = catalog.data.find((m: any) => m.isDefault);
+              if (fallback) isolation.model = fallback.model;
+            }
+          }
           let thread: any;
           if (input.sessionId) {
             try { thread = await call('thread/resume', {...isolation, threadId: input.sessionId, excludeTurns: true}); }
             // Probe-recorded shape for a thread that no longer exists (codex-cli 0.174.0).
-            catch (error: any) { throw /^no rollout found for thread id/.test(error?.message || '') ? new SessionLost() : new BackendError('RESUME_FAILED'); }
+            catch (error: any) {
+              if (/^no rollout found for thread id/.test(error?.message || '')) throw new SessionLost();
+              if (error?.message === `thread ${input.sessionId} already has an active writer`) {
+                throw new BackendError('CODEX_THREAD_BUSY: another Codex process has this thread open. Close it and retry.');
+              }
+              throw new BackendError('RESUME_FAILED');
+            }
           } else {
             thread = await call('thread/start', {...isolation, ephemeral: false, developerInstructions: input.systemPrompt});
           }

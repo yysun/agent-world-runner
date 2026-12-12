@@ -61,7 +61,7 @@ test('claude: the recorded missing-session error is SessionLost; other failures 
   await assert.rejects(claudeFake('crash').adapter.send(input({sessionId: '35e86f62-7ab6-4595-bdb0-90b6b8119b27'})), (error: Error) => error instanceof BackendError);
 });
 
-function codexFake(mode: 'ok' | 'apikey' | 'lost' | 'tool') {
+function codexFake(mode: 'ok' | 'apikey' | 'lost' | 'busy' | 'tool' | 'unavailable') {
   const dir = folder();
   const bin = fakeBin(dir, 'codex', `
 const mode = ${JSON.stringify(mode)}, out = m => process.stdout.write(JSON.stringify(m) + '\\n');
@@ -71,9 +71,14 @@ require('readline').createInterface({input: process.stdin}).on('line', line => {
   const ok = result => out({id: m.id, result});
   if (m.method === 'initialize') ok({});
   else if (m.method === 'account/read') ok({account: {type: mode === 'apikey' || process.env.OPENAI_API_KEY ? 'apiKey' : 'chatgpt'}});
-  else if (m.method === 'config/read') ok({config: {features}});
-  else if (m.method === 'thread/start') ok({thread: {id: 'thread-new'}, model: 'gpt-test', modelProvider: 'openai'});
-  else if (m.method === 'thread/resume') mode === 'lost' ? out({id: m.id, error: {code: -32600, message: 'no rollout found for thread id ' + m.params.threadId}}) : ok({thread: {id: m.params.threadId}, model: 'gpt-test', modelProvider: 'openai'});
+  else if (m.method === 'config/read') ok({config: {features, model: mode === 'unavailable' ? 'desktop-only' : null}});
+  else if (m.method === 'model/list') ok({data: [{model: 'available', isDefault: true}], nextCursor: null});
+  else if (m.method === 'thread/start') ok({thread: {id: 'thread-new'}, model: m.params.model || 'gpt-test', modelProvider: 'openai'});
+  else if (m.method === 'thread/resume') {
+    if (mode === 'lost') out({id: m.id, error: {code: -32600, message: 'no rollout found for thread id ' + m.params.threadId}});
+    else if (mode === 'busy') out({id: m.id, error: {code: -32600, message: 'thread ' + m.params.threadId + ' already has an active writer'}});
+    else ok({thread: {id: m.params.threadId}, model: m.params.model || 'gpt-test', modelProvider: 'openai'});
+  }
   else if (m.method === 'mcpServerStatus/list') ok({data: []});
   else if (m.method === 'turn/start') {
     ok({}); const threadId = m.params.threadId;
@@ -96,8 +101,19 @@ test('codex: a non-ChatGPT account is refused', async () => {
   await assert.rejects(codexFake('apikey').send(input()), /CHATGPT_LOGIN_REQUIRED/);
 });
 
+test('codex: an unavailable inherited model falls back to the account default, while an explicit model wins', async () => {
+  const adapter = codexFake('unavailable');
+  assert.equal((await adapter.send(input())).model, 'available');
+  assert.equal((await adapter.send(input({sessionId: 'thread-old'}))).model, 'available');
+  assert.equal((await adapter.send(input({agent: {provider: 'codex', model: 'explicit'}}))).model, 'explicit');
+});
+
 test('codex: the recorded missing-thread error is SessionLost', async () => {
   await assert.rejects(codexFake('lost').send(input({sessionId: '019a0000-0000-7000-8000-000000000000'})), SessionLost);
+});
+
+test('codex: an active writer keeps the thread recoverable', async () => {
+  await assert.rejects(codexFake('busy').send(input({sessionId: 'thread-old'})), /CODEX_THREAD_BUSY/);
 });
 
 test('codex: a tool item fails the turn', async () => {
