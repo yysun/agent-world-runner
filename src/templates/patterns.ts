@@ -1,31 +1,29 @@
 // The ten canonical agent-world workflow patterns as data for `agent-world-runner init`. Agents, context
-// scopes and parallelDispatch came from agent-world-skill's init-agent-world.md (commit 07a5415); every
-// workflow node id equals its agent id. `stops` marks the agents whose prompts end the run with the
-// stop token (it is not written to world.json). `cases` are routing cases the init tests run against
-// the router: a user message, then completions of single pending turns, then the expected result.
+// scopes and parallelDispatch came from agent-world-skill's init-agent-world.md (commit 07a5415).
+// Node ids equal agent ids. Decisions are prose only where an agent must choose a branch.
+// The original routing cases exercise compatibility when workflow.routing is omitted.
 
 export type Scope = 'agent' | 'global';
-export type AgentSpec = {scope: Scope; role: string; task: string; handoff: string; stops?: boolean; requires?: string[]};
+export type AgentSpec = {scope: Scope; role: string; task: string; decision?: string; requires?: string[]};
 export type Pattern = {
-  description: string; turnLimit: number; parallel?: boolean; entry: string;
+  routing: 'deterministic' | 'guided' | 'free-mention'; description: string; turnLimit: number; parallel?: boolean; entry: string;
   agents: Record<string, AgentSpec>; edges: Record<string, string[]>; cases: object[];
 };
 
 const user = (content = 'Plan a team offsite for twelve people.') => ({command: 'user', content});
 const done = (agent: string) => ({name: `@${agent} ends the run with the stop token`, complete: {agent, content: 'Final answer.\n\n<world>pass</world>'}});
-const toCollector = '\n\nWhen your part is done, hand off to @collector on its own line with your result.';
 
 export const patterns: Record<string, Pattern> = {
   'broadcast': {
+    routing: 'deterministic',
     description: 'one broadcaster wakes three lanes; a collector merges them',
     turnLimit: 16, parallel: true, entry: 'broadcaster',
     agents: {
-      broadcaster: {scope: 'agent', role: 'the broadcaster', task: 'Restate the user request and send it to every lane.',
-        handoff: 'Hand off to all three lanes, each mention at the start of its own line:\n\n@researcher what to research\n@critic what to examine\n@planner what to plan'},
-      researcher: {scope: 'agent', role: 'the researcher lane', task: 'Collect the facts the request depends on.', handoff: toCollector.trim()},
-      critic: {scope: 'agent', role: 'the critic lane', task: 'List the risks, objections and open questions.', handoff: toCollector.trim()},
-      planner: {scope: 'agent', role: 'the planner lane', task: 'Propose a concrete plan with steps.', handoff: toCollector.trim()},
-      collector: {scope: 'global', role: 'the collector', task: 'Merge the three lanes into one answer for the user.', handoff: 'Do not hand off.', stops: true, requires: ['researcher', 'critic', 'planner']},
+      broadcaster: {scope: 'agent', role: 'the broadcaster', task: 'Restate the user request and send it to every lane.'},
+      researcher: {scope: 'agent', role: 'the researcher lane', task: 'Collect the facts the request depends on.'},
+      critic: {scope: 'agent', role: 'the critic lane', task: 'List the risks, objections and open questions.'},
+      planner: {scope: 'agent', role: 'the planner lane', task: 'Propose a concrete plan with steps.'},
+      collector: {scope: 'global', role: 'the collector', task: 'Merge the three lanes into one answer for the user.', requires: ['researcher', 'critic', 'planner']},
     },
     edges: {human: ['broadcaster'], broadcaster: ['researcher', 'critic', 'planner'], researcher: ['collector'], critic: ['collector'], planner: ['collector'], collector: []},
     cases: [
@@ -36,11 +34,12 @@ export const patterns: Record<string, Pattern> = {
     ],
   },
   'direct-handoff': {
+    routing: 'deterministic',
     description: 'a sender briefs one receiver, who answers',
     turnLimit: 8, entry: 'sender',
     agents: {
-      sender: {scope: 'agent', role: 'the sender', task: 'Work out what the user needs and brief the receiver.', handoff: 'Hand off to @receiver at the start of its own line with your brief.'},
-      receiver: {scope: 'agent', role: 'the receiver', task: 'Write the final answer for the user from the brief.', handoff: 'Do not hand off.', stops: true},
+      sender: {scope: 'agent', role: 'the sender', task: 'Work out what the user needs and brief the receiver.'},
+      receiver: {scope: 'agent', role: 'the receiver', task: 'Write the final answer for the user from the brief.'},
     },
     edges: {human: ['sender'], sender: ['receiver'], receiver: []},
     cases: [
@@ -51,14 +50,14 @@ export const patterns: Record<string, Pattern> = {
     ],
   },
   'multi-agent-fan-out': {
+    routing: 'deterministic',
     description: 'a lead fans out to QA and security reviewers; a collector merges',
     turnLimit: 12, parallel: true, entry: 'lead',
     agents: {
-      lead: {scope: 'agent', role: 'the lead', task: 'Split the request into a quality review and a security review.',
-        handoff: 'Hand off to both reviewers, each mention at the start of its own line:\n\n@qa what to check for quality\n@security what to check for security'},
-      qa: {scope: 'agent', role: 'the QA reviewer', task: 'Review for correctness, usability and testing gaps.', handoff: toCollector.trim()},
-      security: {scope: 'agent', role: 'the security reviewer', task: 'Review for security and privacy risks.', handoff: toCollector.trim()},
-      collector: {scope: 'global', role: 'the collector', task: 'Merge both reviews into one prioritised answer.', handoff: 'Do not hand off.', stops: true, requires: ['qa', 'security']},
+      lead: {scope: 'agent', role: 'the lead', task: 'Split the request into a quality review and a security review.'},
+      qa: {scope: 'agent', role: 'the QA reviewer', task: 'Review for correctness, usability and testing gaps.'},
+      security: {scope: 'agent', role: 'the security reviewer', task: 'Review for security and privacy risks.'},
+      collector: {scope: 'global', role: 'the collector', task: 'Merge both reviews into one prioritised answer.', requires: ['qa', 'security']},
     },
     edges: {human: ['lead'], lead: ['qa', 'security'], qa: ['collector'], security: ['collector'], collector: []},
     cases: [
@@ -68,12 +67,13 @@ export const patterns: Record<string, Pattern> = {
     ],
   },
   'fan-in-collector': {
+    routing: 'deterministic',
     description: 'researcher and analyst lanes report to a collector that needs both',
     turnLimit: 12, parallel: true, entry: 'researcher',
     agents: {
-      researcher: {scope: 'agent', role: 'the researcher lane', task: 'Gather the facts the request needs.', handoff: 'Hand off to @analyst at the start of its own line with your facts.'},
-      analyst: {scope: 'agent', role: 'the analyst lane', task: 'Analyse the facts and draw conclusions.', handoff: 'When your part is done, hand off to @collector on its own line with your conclusions.'},
-      collector: {scope: 'global', role: 'the collector', task: 'Combine the research and the analysis into one answer.', handoff: 'Do not hand off.', stops: true, requires: ['researcher', 'analyst']},
+      researcher: {scope: 'agent', role: 'the researcher lane', task: 'Gather the facts the request needs.'},
+      analyst: {scope: 'agent', role: 'the analyst lane', task: 'Analyse the facts and draw conclusions.'},
+      collector: {scope: 'global', role: 'the collector', task: 'Combine the research and the analysis into one answer.', requires: ['researcher', 'analyst']},
     },
     edges: {human: ['researcher', 'analyst'], researcher: ['analyst', 'collector'], analyst: ['collector'], collector: []},
     cases: [
@@ -85,14 +85,15 @@ export const patterns: Record<string, Pattern> = {
     ],
   },
   'sequential-pipeline': {
+    routing: 'deterministic',
     description: 'intake, architect, builder, reviewer and final, in order',
     turnLimit: 12, entry: 'intake',
     agents: {
-      intake: {scope: 'agent', role: 'the intake step', task: 'Turn the request into clear requirements.', handoff: 'Hand off to @architect at the start of its own line.'},
-      architect: {scope: 'agent', role: 'the architect step', task: 'Design how to meet the requirements.', handoff: 'Hand off to @builder at the start of its own line.'},
-      builder: {scope: 'agent', role: 'the builder step', task: 'Produce the deliverable from the design.', handoff: 'Hand off to @reviewer at the start of its own line.'},
-      reviewer: {scope: 'agent', role: 'the reviewer step', task: 'Check the deliverable against the requirements and list fixes.', handoff: 'Hand off to @final at the start of its own line.'},
-      final: {scope: 'global', role: 'the final step', task: 'Apply the review and give the user the finished result.', handoff: 'Do not hand off.', stops: true},
+      intake: {scope: 'agent', role: 'the intake step', task: 'Turn the request into clear requirements.'},
+      architect: {scope: 'agent', role: 'the architect step', task: 'Design how to meet the requirements.'},
+      builder: {scope: 'agent', role: 'the builder step', task: 'Produce the deliverable from the design.'},
+      reviewer: {scope: 'agent', role: 'the reviewer step', task: 'Check the deliverable against the requirements and list fixes.'},
+      final: {scope: 'global', role: 'the final step', task: 'Apply the review and give the user the finished result.'},
     },
     edges: {human: ['intake'], intake: ['architect'], architect: ['builder'], builder: ['reviewer'], reviewer: ['final'], final: []},
     cases: [
@@ -103,14 +104,15 @@ export const patterns: Record<string, Pattern> = {
     ],
   },
   'intent-router': {
+    routing: 'guided',
     description: 'a router sends the request to exactly one specialist',
     turnLimit: 8, entry: 'router',
     agents: {
       router: {scope: 'agent', role: 'the intent router', task: 'Decide whether the request is about documentation, code or operations.',
-        handoff: 'Hand off to exactly one specialist, at the start of its own line: @docs, @code or @ops. Never mention more than one.'},
-      docs: {scope: 'agent', role: 'the documentation specialist', task: 'Answer documentation and writing requests.', handoff: 'Do not hand off.', stops: true},
-      code: {scope: 'agent', role: 'the code specialist', task: 'Answer programming and code requests.', handoff: 'Do not hand off.', stops: true},
-      ops: {scope: 'agent', role: 'the operations specialist', task: 'Answer deployment, infrastructure and operations requests.', handoff: 'Do not hand off.', stops: true},
+        decision: 'Hand off to exactly one specialist, at the start of its own line: @docs, @code or @ops. Never mention more than one.'},
+      docs: {scope: 'agent', role: 'the documentation specialist', task: 'Answer documentation and writing requests.'},
+      code: {scope: 'agent', role: 'the code specialist', task: 'Answer programming and code requests.'},
+      ops: {scope: 'agent', role: 'the operations specialist', task: 'Answer deployment, infrastructure and operations requests.'},
     },
     edges: {human: ['router'], router: ['docs', 'code', 'ops'], docs: [], code: [], ops: []},
     cases: [
@@ -121,14 +123,15 @@ export const patterns: Record<string, Pattern> = {
     ],
   },
   'fsm-state-token': {
+    routing: 'guided',
     description: 'a state router moves work through PLAN, EXECUTE and REVIEW states',
     turnLimit: 16, entry: 'state_router',
     agents: {
       state_router: {scope: 'global', role: 'the state router', task: 'Track the workflow state and send the work to the agent for that state.',
-        handoff: 'Start every message with the current state token: [STATE=PLAN], [STATE=EXECUTE] or [STATE=REVIEW], and mention the matching agent at the start of its own line (@planner, @executor or @reviewer). When the reviewer approves, write [STATE=DONE], give the user the final answer and end the run.', stops: true},
-      planner: {scope: 'agent', role: 'the planner', task: 'Write the plan for the request.', handoff: 'Start your message with [STATE=EXECUTE] and hand back to @state_router at the start of its own line.'},
-      executor: {scope: 'agent', role: 'the executor', task: 'Carry out the plan and report the result.', handoff: 'Start your message with [STATE=REVIEW] and hand back to @state_router at the start of its own line.'},
-      reviewer: {scope: 'global', role: 'the reviewer', task: 'Review the result; approve it or say what to redo.', handoff: 'Start your message with [STATE=DONE] if you approve, or [STATE=PLAN] to redo, and hand back to @state_router at the start of its own line.'},
+        decision: 'Start every message with the current state token: [STATE=PLAN], [STATE=EXECUTE] or [STATE=REVIEW], and mention the matching agent at the start of its own line (@planner, @executor or @reviewer). When the reviewer approves, write [STATE=DONE], give the user the final answer and end the run.'},
+      planner: {scope: 'agent', role: 'the planner', task: 'Start with [STATE=EXECUTE] and write the plan for the request.'},
+      executor: {scope: 'agent', role: 'the executor', task: 'Start with [STATE=REVIEW], carry out the plan and report the result.'},
+      reviewer: {scope: 'global', role: 'the reviewer', task: 'Start with [STATE=DONE] if approved or [STATE=PLAN] for rework. Explain what to redo.'},
     },
     edges: {human: ['state_router'], state_router: ['planner', 'executor', 'reviewer'], planner: ['state_router'], executor: ['state_router'], reviewer: ['state_router']},
     cases: [
@@ -139,13 +142,14 @@ export const patterns: Record<string, Pattern> = {
     ],
   },
   'debate-ping-pong-loop': {
+    routing: 'guided',
     description: 'pro and con alternate until a judge decides',
     turnLimit: 8, entry: 'pro',
     agents: {
-      pro: {scope: 'agent', role: 'the affirmative debater', task: 'Argue for the proposal in at most 150 words, answering con\'s last point.', handoff: 'Hand off to @con at the start of its own line.'},
+      pro: {scope: 'agent', role: 'the affirmative debater', task: 'Argue for the proposal in at most 150 words, answering con\'s last point.'},
       con: {scope: 'agent', role: 'the negative debater', task: 'Argue against the proposal in at most 150 words, answering pro\'s last point.',
-        handoff: 'Mention exactly one agent at the start of its own line: @pro for another round, or @judge once pro has spoken twice or the sides agree.'},
-      judge: {scope: 'global', role: 'the judge', task: 'Weigh both sides and give a verdict with reasons.', handoff: 'Do not hand off.', stops: true},
+        decision: 'Mention exactly one agent at the start of its own line: @pro for another round, or @judge once pro has spoken twice or the sides agree.'},
+      judge: {scope: 'global', role: 'the judge', task: 'Weigh both sides and give a verdict with reasons.'},
     },
     edges: {human: ['pro'], pro: ['con'], con: ['pro', 'judge'], judge: []},
     cases: [
@@ -158,14 +162,14 @@ export const patterns: Record<string, Pattern> = {
     ],
   },
   'orchestrator-worker': {
+    routing: 'deterministic',
     description: 'an orchestrator delegates to two workers; a synthesizer merges',
     turnLimit: 12, parallel: true, entry: 'orchestrator',
     agents: {
-      orchestrator: {scope: 'global', role: 'the orchestrator', task: 'Split the request into two independent subtasks.',
-        handoff: 'Hand off to both workers, each mention at the start of its own line:\n\n@worker_a the first subtask\n@worker_b the second subtask'},
-      worker_a: {scope: 'agent', role: 'worker A', task: 'Complete the first subtask.', handoff: 'When done, hand off to @synthesizer on its own line with your result.'},
-      worker_b: {scope: 'agent', role: 'worker B', task: 'Complete the second subtask.', handoff: 'When done, hand off to @synthesizer on its own line with your result.'},
-      synthesizer: {scope: 'global', role: 'the synthesizer', task: 'Merge both results into one answer for the user.', handoff: 'Do not hand off.', stops: true, requires: ['worker_a', 'worker_b']},
+      orchestrator: {scope: 'global', role: 'the orchestrator', task: 'Split the request into two independent subtasks.'},
+      worker_a: {scope: 'agent', role: 'worker A', task: 'Complete the first subtask.'},
+      worker_b: {scope: 'agent', role: 'worker B', task: 'Complete the second subtask.'},
+      synthesizer: {scope: 'global', role: 'the synthesizer', task: 'Merge both results into one answer for the user.', requires: ['worker_a', 'worker_b']},
     },
     edges: {human: ['orchestrator'], orchestrator: ['worker_a', 'worker_b'], worker_a: ['synthesizer'], worker_b: ['synthesizer'], synthesizer: []},
     cases: [
@@ -175,12 +179,13 @@ export const patterns: Record<string, Pattern> = {
     ],
   },
   'free-mention': {
+    routing: 'free-mention',
     description: 'no graph: coordinator, researcher and critic hand off to any peer',
     turnLimit: 8, entry: 'coordinator',
     agents: {
-      coordinator: {scope: 'global', role: 'the coordinator', task: 'Drive the request to an answer, asking peers for help when useful.', handoff: '', stops: true},
-      researcher: {scope: 'agent', role: 'the researcher', task: 'Find the facts you are asked for.', handoff: '', stops: true},
-      critic: {scope: 'agent', role: 'the critic', task: 'Challenge the current answer and point out gaps.', handoff: '', stops: true},
+      coordinator: {scope: 'global', role: 'the coordinator', task: 'Drive the request to an answer, asking peers for help when useful.'},
+      researcher: {scope: 'global', role: 'the researcher', task: 'Find the facts you are asked for.'},
+      critic: {scope: 'global', role: 'the critic', task: 'Challenge the current answer and point out gaps.'},
     },
     edges: {},
     cases: [

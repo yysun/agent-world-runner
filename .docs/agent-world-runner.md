@@ -32,11 +32,9 @@ node /path/to/agent-world-runner/src/cli.ts --reset
 - Agent messages print to stdout as `@<agent> (<provider>/<model>):`; the router's final content
   prints after `== done ==`. Notices and errors go to stderr, along with one
   `… @<agent> (<provider>/<model>) is working` line as each backend turn starts.
-- A run finishes when a reply carries the stop token, or when a workflow's last step, one declared with no outgoing edges, replies while nothing
-  else in the run is pending or blocked and no other last step has replied, so a model that drops
-  the token still finishes the run. State-machine and free-mention worlds still need the token. A
-  stop token does not complete a run that still has a pending routing error (new with router
-  `0bcbe89`; the earlier pinned `eca0139` completed it).
+- [Routing](#routing) controls when a run finishes. In older worlds without `workflow.routing`,
+  a stop token finishes a run unless a routing error is pending. A single explicitly declared
+  terminal node can also finish when no other work is pending.
 - If a run settles without a final answer (a reply that is not from a last step mentioned no one,
   several last steps replied, or a join is waiting for a lane that never ran), a notice says `run ended without a final answer` and names the agent
   of the last reply. Only the new message's own run counts: an earlier run finished during
@@ -145,16 +143,86 @@ orchestrator-worker and free-mention. It writes `.agent-world/world.json` (world
 name), each agent's prompt and `agent-world-runner.json` with every agent on `claude`; edit the
 file to use other backends. It refuses (exit 1, nothing written) when `.agent-world/` or `agent-world-runner.json` already exists.
 
-- Generated prompts tell each agent its role, task and handoff, to start each handoff on its own
-  line with the `@mention`, that it has no tools, and either the stop token (agents that finish the
-  run) or not to use it.
-- broadcast, multi-agent-fan-out, fan-in-collector and orchestrator-worker set `parallelDispatch`:
-  their lanes run at once and the join runs after the last one.
-- fan-in-collector: a plain message runs researcher, then analyst, then collector, one after
-  another. Mentioning `@researcher` and `@analyst` on separate lines runs both lanes at once; if
-  the analyst finishes first, it runs once more after the researcher's handoff, an extra turn,
-  before the collector.
-- Custom graphs and per-agent backend choice are not part of `init`; edit the generated files.
+- Generated prompts include the role, task and routing instructions for each step.
+- Broadcast, multi-agent-fan-out, fan-in-collector and orchestrator-worker enable
+  `parallelDispatch`. In a new fan-in-collector world a plain request runs researcher, analyst,
+  then collector. Addressing both lanes on separate lines starts them together, each once.
+  Use the plain request when the analyst must see the research before starting.
+- For a custom graph or different backend, edit the generated files.
+
+## Routing
+
+Set `workflow.routing` in `.agent-world/world.json`. The existing `world.mode` is independent.
+The following defaults apply to newly initialized worlds.
+
+| Routing | Patterns | Who speaks next |
+| --- | --- | --- |
+| `deterministic` | direct-handoff, sequential-pipeline, broadcast, multi-agent-fan-out, fan-in-collector, orchestrator-worker | The router runs all outgoing branches. Mentions in replies are ordinary text. |
+| `guided` | intent-router, debate-ping-pong-loop, fsm-state-token | One outgoing edge advances automatically. At a fork the agent must choose exactly one destination. |
+| `free-mention` | free-mention | Address any one peer or finish with the stop token. Newly generated peers share global context within the context limit. |
+
+A plain request starts at the configured entry by default. Human mentions still use the existing
+entry rules, including `edges.human` where present. Use one entry for review workflows so callers
+cannot skip review. Free-mention requires its matching pattern, no edges or prerequisites and one
+node per agent. Graph patterns accept either graph mode.
+
+- Fixed pipelines should be acyclic. Deterministic routing runs each node once per run, apart
+  from host-action continuations. A join needs an incoming edge from a completed step and all
+  its `requires` nodes complete. List every required lane. The router rechecks earlier edges when
+  inputs arrive. Use one final collector to combine branches.
+- At a guided fork or in free discussion, start a line with one `@agent` or use one
+  `<world>TO: agent</world>` tag. Missing, ambiguous, unknown or off-graph choices block
+  (exit 2). There is no implicit return to the sender. Use distinct agents for fork destinations.
+- A final graph step finishes automatically once no other work or errors remain.
+  If a nonterminal step needs clarification, it can ask and end with `<world>pass</world>`
+  (or the configured stop token). The run blocks with `clarification_required`. Send a complete
+  request with the missing information to start again. The guided FSM entry can finish with a
+  stop token, as can any free discussion peer. Keep finish and handoff separate.
+- Set `world.turnLimit` to a positive integer. A loop that needs another turn at the limit
+  blocks with `turn_limit_reached`. A parallel batch also respects the remaining budget.
+
+### Review until approved
+
+For a world with writer, reviewer and publisher agents, use this `workflow` object. Give the
+publisher global context so it sees the approved draft as well as the review.
+
+```json
+{
+  "type": "custom-dag",
+  "routing": "guided",
+  "entry": "writer",
+  "nodes": {
+    "writer": {"agent": "writer", "instruction": "Draft or revise using the latest feedback."},
+    "reviewer": {"agent": "reviewer", "instruction": "Check the latest draft. Choose @writer for fixes or @publisher for approval."},
+    "publisher": {"agent": "publisher", "instruction": "Return the approved draft."}
+  },
+  "edges": {
+    "human": ["writer"],
+    "writer": ["reviewer"],
+    "reviewer": ["writer", "publisher"],
+    "publisher": []
+  }
+}
+```
+
+```mermaid
+flowchart LR
+    Writer --> Reviewer
+    Reviewer -->|@writer with feedback| Writer
+    Reviewer -->|@publisher on approval| Publisher
+```
+
+The writer sends plain text. The router gives each revision to the reviewer. Only a reviewer
+decision naming the publisher advances to publication. The reviewer judges the content.
+
+### Existing worlds
+
+Omit `workflow.routing` to keep the earlier behavior, including mention-driven handoffs,
+automatic replies to an eligible previous sender and the existing stop rules. The checked-in
+debate example uses these rules. No migration is needed. Try new modes in a separate world.
+Switch between completed runs with no pending turns. Align system prompts and start fresh
+sessions if necessary (see [Sessions and memory](#sessions-and-memory)). To revert, restore the
+old config and prompts together. Older runners ignore the field and need the old prompts.
 
 ## Configuration
 
@@ -236,8 +304,8 @@ file to use other backends. It refuses (exit 1, nothing written) when `.agent-wo
   message, or the whole scoped context when the agent has no message in it (its first turn of a
   run, since the router's context covers one run). It always receives the message that routed the
   turn, and never its own earlier messages. A new session receives the whole scoped context. Each
-  turn's text ends by asking the agent to mention each target agent at the start of its own line,
-  which parallel handoffs need.
+  turn's text ends with guidance for its routing mode. Worlds without the field still ask for
+  each handoff on a separate line.
   - In a parallel world, a message another lane posts while an agent is writing its reply is not
     sent to that agent's next turn in the same run, unless it is the message that routed that turn. The same goes, in `agent` scope, for a required
     node's message older than the agent's own last message, when one agent owns several nodes.

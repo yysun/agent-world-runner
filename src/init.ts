@@ -4,6 +4,7 @@
 // is written, so old router state never mixes with a new world.
 import {existsSync, mkdirSync, writeFileSync} from 'node:fs';
 import path from 'node:path';
+import {routingGuidance} from './router/agent-world-router.cjs';
 import {patterns, type Pattern} from './templates/patterns.ts';
 
 const stopToken = '<world>pass</world>';
@@ -12,24 +13,15 @@ export const patternList = () => Object.entries(patterns).map(([id, p]) => `  ${
 export const worldId = (dir: string) => path.basename(path.resolve(dir)).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'world';
 
 function prompt(id: string, pattern: Pattern, type: string): string {
-  const agent = pattern.agents[id], peers = Object.keys(pattern.agents).filter(other => other !== id);
-  const stopping = Object.keys(pattern.agents).filter(other => pattern.agents[other].stops).map(other => '@' + other);
-  const stoppers = `${stopping.join(', ')} ${stopping.length === 1 ? 'finishes' : 'finish'}`;
-  const handoff = type === 'free-mention'
-    ? `Either hand off to one peer (${peers.map(p => '@' + p).join(' or ')}) with a single mention at the start of its own line, or, when the user's request is fully answered, end your message with ${stopToken}. Never do both in one message, and never mention @human or @user; to answer the user, end with ${stopToken}.`
-    : agent.handoff;
+  const agent = pattern.agents[id];
+  const guidance = routingGuidance({...pattern, type}, id, stopToken);
   return [
     `# @${id}`, '',
     `You are @${id}, ${agent.role} in ${/^[aeiou]/.test(type) ? 'an' : 'a'} ${type} workflow.`, '',
     `Your task: ${agent.task}`, '',
-    handoff, '',
-    'Rules:',
-    '- Hand off only with a paragraph-start @mention: the agent\'s @name at the start of its own line, followed by what it should do. Mention only the agents named above.',
-    '- Never run tools directly; you have no tools. Work only from the messages you receive.',
-    agent.stops
-      ? `- When the work is complete, end your message with ${stopToken} to finish the run.`
-      : `- Do not write ${stopToken}; only ${stoppers} the run.`,
-    '',
+    ...(agent.decision ? [agent.decision, ''] : []),
+    guidance, '',
+    'Never run tools directly. Work only from the messages you receive.', '',
   ].join('\n');
 }
 
@@ -41,7 +33,7 @@ function worldJson(id: string, type: string, pattern: Pattern) {
   }
   return {
     world: {id, name: id, stopToken, turnLimit: pattern.turnLimit, mode: 'host_delegated'},
-    workflow: {type, entry: pattern.entry, entryAgent: pattern.entry, ...(pattern.parallel ? {parallelDispatch: true} : {}), nodes, edges: pattern.edges},
+    workflow: {type, routing: pattern.routing, entry: pattern.entry, entryAgent: pattern.entry, ...(pattern.parallel ? {parallelDispatch: true} : {}), nodes, edges: pattern.edges},
     agents,
   };
 }

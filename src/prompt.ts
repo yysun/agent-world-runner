@@ -16,12 +16,14 @@ export function turnText(instruction: any, options: {fresh: boolean; isOwn: (sen
   if (routedFrom && !selected.some(m => m.id === routedFrom.id)) selected.push(routedFrom);
   const next = (instruction.workflow?.next || []).map((n: any) => `- ${n.node}: @${n.agent}`).join('\n') || '- none';
   const agent = instruction.agent;
+  const guidance = instruction.workflow?.guidance ||
+    'If you hand off, mention each target agent at the start of its own line and stop after the handoff.';
   return [
     `Workflow node: ${instruction.workflow?.node ?? '(none)'}`,
     `Workflow instruction: ${instruction.workflow?.instruction ?? '(none)'}`,
     `Allowed next workflow nodes:\n${next}`,
     `Routed-from message: ${routedFrom ? `${routedFrom.id} from ${routedFrom.sender}` : '(none)'}`,
     `${options.fresh ? 'Conversation so far' : 'New messages since your last turn'}:\n${selected.map(render).join('\n\n')}`,
-    `Now produce ONLY @${agent}'s next message. If you hand off, mention each target agent at the start of its own line and stop after the handoff.`,
+    `Now produce ONLY @${agent}'s next message. ${guidance}`,
   ].join('\n\n');
 }

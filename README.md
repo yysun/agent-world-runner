@@ -1,7 +1,8 @@
 # agent-world-runner
 
-A lightweight runner for agent-world workflows (formerly llm-router). Its router decides which agent
-speaks next by `@mention` and workflow graph, and the runner runs each agent turn on your Claude
+A lightweight runner for agent-world workflows (formerly llm-router). Choose automatic steps, guided
+decisions or free discussion through [workflow.routing](.docs/agent-world-runner.md#routing).
+Worlds without the field keep their original handoffs. The runner runs each turn on your Claude
 subscription (Claude Code), ChatGPT subscription (Codex) or your own agent-cli (API-key billed,
 read-only tools plus web fetch). Each agent keeps its history and memory in its own backend session;
 the runner stores only the session id.
