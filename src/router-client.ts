@@ -6,9 +6,8 @@ import {route} from './router/agent-world-router.cjs';
 
 export class RouterError extends Error {}
 
-export function createRouterClient(world: string) {
+export function createRouterClient(world: string, statePath = path.resolve(world, '.agent-world/agent-world-state.json')) {
   const configPath = path.resolve(world, '.agent-world/world.json');
-  const statePath = path.resolve(world, '.agent-world/agent-world-state.json');
 
   function call(request: {command: string; turnId?: string; actionId?: string; content?: unknown}): Promise<any> {
     try { return Promise.resolve(route({configPath, statePath, ...request})); }

@@ -39,14 +39,56 @@ function readBody(req: http.IncomingMessage): Promise<string> {
   });
 }
 
-// The last message must come from the user; array content keeps only its text parts.
-function lastUserText(body: any): string {
-  const last = Array.isArray(body?.messages) ? body.messages.at(-1) : undefined;
-  if (last?.role !== 'user') throw new HttpError(400, 'invalid_request_error', 'the last message must be a user message');
-  const text = typeof last.content === 'string' ? last.content
-    : Array.isArray(last.content) ? last.content.filter((p: any) => p?.type === 'text' && typeof p.text === 'string').map((p: any) => p.text).join('\n') : '';
-  if (!text.trim()) throw new HttpError(400, 'invalid_request_error', 'the last user message has no text');
-  return text;
+function messageText(content: any): string {
+  if (typeof content === 'string') return content;
+  if (!Array.isArray(content)) return '';
+  return content.filter(p => p?.type === 'text' && typeof p.text === 'string').map(p => p.text).join('\n');
+}
+
+function lastUserText(messages: any[], harness: boolean): string {
+  for (let i = messages.length - 1; i >= 0 && messages[i]?.role === 'user'; i--) {
+    const text = messageText(messages[i].content);
+    // Harness appends time and workspace context as extra user messages.
+    if (harness && /^\s*<system-reminder>[\s\S]*<\/system-reminder>\s*$/.test(text)) continue;
+    if (!text.trim()) throw new HttpError(400, 'invalid_request_error', 'the last user message has no text');
+    return text;
+  }
+  throw new HttpError(400, 'invalid_request_error', 'the last message must be a user message');
+}
+
+// The Harness title plugin calls the same model in the background. Keep it out of agent memory.
+function harnessTitle(message: string): string | undefined {
+  const prefix = 'Generate the session title from this JSON array of human messages:\n';
+  if (!message.startsWith(prefix)) return;
+  try {
+    const items = JSON.parse(message.slice(prefix.length));
+    if (Array.isArray(items) && typeof items[0]?.text === 'string') {
+      return items[0].text.trim().replace(/\s+/g, ' ').slice(0, 80) || 'New chat';
+    }
+  } catch { /* A regular message can quote the title prompt. */ }
+}
+
+// Harness's native adapter sends a session header. Its OpenAI-compatible adapter only
+// echoes the transcript, so carry a random ID in the Markdown of each assistant reply.
+function conversation(headers: http.IncomingHttpHeaders, messages: any[]): {chatId?: string; marker?: string} {
+  const session = headers['x-deepseek-harness-session-id'];
+  if (session !== undefined) {
+    if (typeof session !== 'string' || !session.trim()) throw new HttpError(400, 'invalid_request_error', 'expected a non-empty chat ID');
+    return {chatId: 'session:' + session};
+  }
+  if (!/^deepseek-harness\//i.test(headers['user-agent'] || '')) return {};
+
+  let id: string | undefined;
+  for (let i = messages.length - 2; i >= 0; i--) {
+    const message = messages[i];
+    if (message?.role !== 'assistant') continue;
+    const content = messageText(message.content);
+    id = /^\s*\[\/\/\]: # \(agent-world-chat ([0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12})\)(?:\r?\n|$)/.exec(content)?.[1];
+    if (id) break;
+  }
+  id ??= randomUUID();
+  // Harness displays raw HTML literally but hides Markdown reference definitions.
+  return {chatId: 'history:' + id, marker: `[//]: # (agent-world-chat ${id})`};
 }
 
 export async function startServer(options: ServeOptions) {
@@ -77,8 +119,12 @@ export async function startServer(options: ServeOptions) {
     try { body = JSON.parse(await readBody(req)); } catch (error) { throw error instanceof HttpError ? error : new HttpError(400, 'invalid_request_error', 'the body is not valid JSON'); }
     const model = String(body?.model ?? ''), world = worlds.get(model);
     if (!world) throw new HttpError(404, 'model_not_found', `no world named "${model}"`);
-    const message = lastUserText(body), stream = body.stream === true;
-    const holder = openState(world.dir).lockHolder();
+    const messages = Array.isArray(body.messages) ? body.messages : [];
+    const harness = /^deepseek-harness\//i.test(req.headers['user-agent'] || '') || req.headers['x-deepseek-harness-session-id'] !== undefined;
+    const message = lastUserText(messages, harness), stream = body.stream === true;
+    const title = harness ? harnessTitle(message) : undefined;
+    const {chatId, marker} = conversation(req.headers, messages);
+    const holder = title ? undefined : openState(world.dir, chatId).lockHolder();
     if (holder) throw new HttpError(409, 'world_locked', `world "${model}" is in use by another agent-world-runner run (pid ${holder})`);
 
     const controller = new AbortController(), id = `chatcmpl-${randomUUID()}`, now = Math.floor(Date.now() / 1000);
@@ -94,6 +140,15 @@ export async function startServer(options: ServeOptions) {
       chunk({role: 'assistant', content: ''});
       keepAlive = setInterval(() => write(': keep-alive\n\n'), 15000);
     }
+    function finish() {
+      clearInterval(keepAlive);
+      if (stream) { chunk({}, 'stop'); write('data: [DONE]\n\n'); res.end(); }
+      else sendJson(res, 200, {id, object: 'chat.completion', created: now, model,
+        choices: [{index: 0, message: {role: 'assistant', content: text.trim()}, finish_reason: 'stop'}],
+        usage: {prompt_tokens: 0, completion_tokens: 0, total_tokens: 0}});
+    }
+    if (title) { emit(title); return finish(); }
+    if (marker) emit(marker);
     const output: Output = {
       message: (agent, label, reply) => {
         // The router receives the original answer. Chat clients get the stop signal via finish_reason.
@@ -105,7 +160,7 @@ export async function startServer(options: ServeOptions) {
     const task = world.queue.then(async () => {
       if (controller.signal.aborted) return; // cancelled while queued: never touch the world
       let opened;
-      try { opened = openWorld(world.dir, {adapters: options.adapters, resumeMatchingMessage: true}); }
+      try { opened = openWorld(world.dir, {adapters: options.adapters, resumeMatchingMessage: true, chatId}); }
       catch (error) { emit(`\n\n> error: ${(error as Error).message}\n`); return; }
       try { await opened.run(message, output, controller.signal); } finally { opened.release(); }
     });
@@ -113,11 +168,7 @@ export async function startServer(options: ServeOptions) {
     const entry = {controller, done: world.queue};
     active.add(entry);
     try { await task; } catch (error) { emit(`\n\n> error: ${(error as Error).message}\n`); }
-    finally { active.delete(entry); clearInterval(keepAlive); }
-    if (stream) { chunk({}, 'stop'); write('data: [DONE]\n\n'); res.end(); }
-    else sendJson(res, 200, {id, object: 'chat.completion', created: now, model,
-      choices: [{index: 0, message: {role: 'assistant', content: text.trim()}, finish_reason: 'stop'}],
-      usage: {prompt_tokens: 0, completion_tokens: 0, total_tokens: 0}});
+    finally { active.delete(entry); finish(); }
   }
 
   const server = http.createServer((req, res) => {

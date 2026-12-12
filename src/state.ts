@@ -1,6 +1,7 @@
 // Runner-owned local state under <world>/.agent-world-runner/: run lock, agent sessions and in-flight turns.
 // Facts only (each agent's provider and backend session id, saved instructions and answers); the
 // backends keep the sessions' history and memory. Writes are atomic.
+import {createHash} from 'node:crypto';
 import {existsSync, linkSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync} from 'node:fs';
 import path from 'node:path';
 import {ConfigError, afterMove} from './config.ts';
@@ -29,9 +30,12 @@ export function refuseOldState(world: string) {
   }
 }
 
-export function openState(world: string) {
-  const dir = path.join(world, '.agent-world-runner');
+export function openState(world: string, chatId?: string) {
   refuseOldState(world);
+  const root = path.join(world, '.agent-world-runner');
+  // Chat IDs are client input. Keep the original paths for the CLI and shared HTTP state.
+  const dir = chatId ? path.join(root, 'chats', createHash('sha256').update(chatId).digest('hex')) : root;
+  const routerStatePath = chatId ? path.resolve(dir, 'agent-world-state.json') : undefined;
   const inflightDir = path.join(dir, 'inflight'), workdir = path.join(dir, 'workdir');
   for (const folder of [inflightDir, workdir]) mkdirSync(folder, {recursive: true});
   const sessionsFile = path.join(dir, 'sessions.json'), lockFile = path.join(dir, 'lock');
@@ -39,6 +43,7 @@ export function openState(world: string) {
 
   return {
     dir,
+    routerStatePath,
     workdir,
     acquireLock(): () => void {
       // Hard-link a file that already holds the pid, so the lock never exists empty.

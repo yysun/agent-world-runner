@@ -162,6 +162,85 @@ test('an HTTP retry returns a saved verdict even if the router failed before acc
   } finally { await server.close(); }
 });
 
+test('Harness isolates identical greetings, recovers only the matching chat and keeps follow-ups across restarts', async () => {
+  const dir = makeWorld('debate');
+  const shared = fakeBackend({...debate, con: [new Error('busy')]});
+  await runWorld(dir, 'hi', shared.adapter);
+  const pending = path.join(dir, '.agent-world-runner/inflight/turn_0002.json');
+  const saved = readFileSync(pending, 'utf8');
+  const fake = fakeBackend({...debate, con: [new Error('busy'), ...debate.con]});
+  const options = {worlds: [dir], port: 0, adapters: switchable(fake.adapter).factory};
+  let server = await startServer(options);
+  const ask = (messages: object[], stream = false) =>
+    chat(server.port, {model: 'debate', messages, stream}, {'user-agent': 'deepseek-harness/1.0 (+https://example.org)'});
+  const assistant = (content: unknown) => ({role: 'assistant', content});
+  try {
+    const first = contentOf(await ask([user('hi')]));
+    assert.match(first, /^\[\/\/\]: # \(agent-world-chat [0-9a-f-]+\)\n/);
+    assert.match(first, /busy/);
+    const second = await ask([user('hi')], true);
+    const data = events(second.text);
+    assert.equal(data.pop(), '[DONE]');
+    const reply = data.map(line => JSON.parse(line).choices[0].delta.content || '').join('');
+    assert.notEqual(reply.split('\n')[0], first.split('\n')[0]);
+    assert.match(reply, /Verdict text/);
+    assert.doesNotMatch(reply, /resuming|finishing/);
+    assert.deepEqual(fake.calls.map(call => call.agent), ['pro', 'con', 'pro', 'con', 'judge']);
+    assert.ok(fake.calls.every(call => !call.sessionId));
+
+    await server.close();
+    server = await startServer(options);
+    const retry = contentOf(await ask([user('hi'), assistant(first), user('hi')]));
+    assert.match(retry, /resuming the interrupted message/);
+    assert.deepEqual(fake.calls.slice(5).map(call => call.agent), ['con', 'judge']);
+    const follow = contentOf(await ask([user('hi'), assistant([{type: 'text', text: reply}]), user('Another proposal')]));
+    assert.equal(follow.split('\n')[0], reply.split('\n')[0]);
+    assert.deepEqual(fake.calls.slice(7).map(call => call.sessionId), ['fake-pro-2', 'fake-con-3', 'fake-judge-4']);
+    assert.equal(readFileSync(pending, 'utf8'), saved);
+    assert.equal(readdirSync(path.join(dir, '.agent-world-runner/chats')).length, 2);
+  } finally { await server.close(); }
+});
+
+test('an explicit Harness session ID works without history and takes precedence over the Markdown marker', async () => {
+  const dir = makeWorld('debate'), fake = fakeBackend(debate);
+  const server = await startServer({worlds: [dir], port: 0, adapters: switchable(fake.adapter).factory});
+  const headers = {'user-agent': 'deepseek-harness/1.0', 'x-deepseek-harness-session-id': '../../another/chat'};
+  try {
+    const body = {model: 'debate', messages: [user('hi')]};
+    const other = contentOf(await chat(server.port, body, {'user-agent': headers['user-agent']}));
+    const reply = await chat(server.port, {...body, messages: [{role: 'assistant', content: other}, user('hi')]}, headers);
+    assert.doesNotMatch(contentOf(reply), /agent-world-chat/);
+    assert.equal(fake.calls[3].sessionId, undefined);
+    await chat(server.port, body, headers);
+    assert.equal(fake.calls[6].sessionId, 'fake-pro-4');
+    const folders = readdirSync(path.join(dir, '.agent-world-runner/chats'));
+    assert.equal(folders.length, 2);
+    assert.ok(folders.every(name => /^[a-f0-9]{64}$/.test(name)));
+    assert.equal(existsSync(path.join(dir, '.agent-world/agent-world-state.json')), false);
+  } finally { await server.close(); }
+});
+
+test('Harness sends the greeting before its time reminder and generates a title outside the debate', async () => {
+  const dir = makeWorld('debate'), fake = fakeBackend({pro: ['What proposal?\n<world>pass</world>']});
+  const server = await startServer({worlds: [dir], port: 0, adapters: switchable(fake.adapter).factory});
+  const headers = {'user-agent': 'deepseek-harness/1.0'};
+  try {
+    const reminder = '<system-reminder>\nTime sampled while preparing turn 1, step 1: 10:05\n</system-reminder>';
+    const answer = await chat(server.port, {model: 'debate', messages: [user('hi'), user(reminder)]}, headers);
+    assert.match(contentOf(answer), /What proposal\?/);
+    assert.match(fake.calls[0].text, /\nhi\n/);
+    assert.doesNotMatch(fake.calls[0].text, /system-reminder/);
+
+    const title = 'Generate the session title from this JSON array of human messages:\n[{"seq":8,"text":"hi"}]';
+    const response = await chat(server.port, {model: 'debate', stream: true, messages: [user(title)]}, headers);
+    const data = events(response.text);
+    assert.equal(data.pop(), '[DONE]');
+    assert.equal(data.map(line => JSON.parse(line).choices[0].delta.content || '').join(''), 'hi');
+    assert.equal(fake.calls.length, 1);
+    assert.equal(readdirSync(path.join(dir, '.agent-world-runner/chats')).length, 1);
+  } finally { await server.close(); }
+});
+
 test('requests to one world run one at a time', async () => {
   const fake = fakeBackend(debate, {delayMs: 80});
   const server = await startServer({worlds: [makeWorld('debate')], port: 0, adapters: switchable(fake.adapter).factory});

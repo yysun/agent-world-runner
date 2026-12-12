@@ -72,12 +72,22 @@ node /path/to/agent-world-runner/src/cli.ts serve --world examples/debate --port
   formats omit trailing `<world>pass</world>`, `done` and `stop` tags from the displayed reply.
   Notices, `blocked` and errors arrive as
   `> …` lines in the reply text with status 200.
-- Only the last message, which must come from the user, is sent to the world (text parts of an array
-  content are joined). Agents keep their own memory, so the UI's history, system prompt and
-  parameters are ignored.
-- Requests to one world run one at a time; a world held by a command-line run is refused with 409
-  (if a command-line run takes it while a request waits, the reply says so in its text).
-  Closing the request (the UI's stop button) aborts the run. The next request resumes saved turns.
+- Only the last message, which must come from the user, is sent to the world. The runner joins
+  text parts of array content. Agents keep their own memory.
+- DeepSeekHarness chats have separate agent sessions, router history and unfinished turns.
+  The server uses `x-deepseek-harness-session-id` when present. For `deepseek-harness/` clients
+  without that header, it puts a random ID in a hidden Markdown reference definition at the
+  start of each reply. A follow-up resumes the chat using the latest such ID in assistant history.
+  A request without a marker starts fresh, including the first message in a pre-upgrade chat,
+  a retry without any saved reply or a conversation that lost its history. Copying the raw
+  assistant history into a new chat also copies its ID.
+- Harness can append a `<system-reminder>` after your message. The runner skips these trailing
+  reminders and sends your text. It answers Harness's background session-title request locally
+  with the first 80 characters of the opening message, without starting an agent turn.
+- Other clients without a session header share the world's command-line conversation.
+- The server queues requests per world. A request for a conversation locked by another process
+  returns 409. Closing the request (the UI's stop button) aborts the run. The next request
+  in that conversation resumes saved turns.
   If its last user text matches the interrupted run's last user text, the server returns the resumed
   result once. Matching ignores trailing whitespace, as the router does when saving messages.
   Different text starts a new request after recovery. Once a run finishes, repeating its prompt
@@ -98,8 +108,6 @@ Connecting a UI (try a scratch copy of a world first, since every request enters
   (it is ignored).
 - Turn off side requests that would each run the workflow: title, tag and follow-up generation
   (Open WebUI: Admin → Settings → Interface; LibreChat: `titleConvo: false` on the endpoint).
-- One conversation per world: the UI's separate chats all continue the same agent sessions, and
-  regenerate sends a new turn rather than replacing the last one.
 - A workflow can take minutes; raise the UI's client timeout if it gives up first (Open WebUI:
   `AIOHTTP_CLIENT_TIMEOUT`). Streaming replies send a keep-alive comment every 15 seconds.
 
@@ -187,7 +195,9 @@ file to use other backends. It refuses (exit 1, nothing written) when `.agent-wo
   it started with.
 - **Codex:** one `codex app-server` process per turn with every tool feature off (shell, web, image,
   plugins, MCP, …), read-only sandbox, approvals never. Runs only with a ChatGPT account. The system
-  prompt is sent only when the thread starts (Codex keeps it); the model is sent on every turn.
+  prompt is sent only when the thread starts (Codex keeps it). An explicit agent model is sent
+  on every turn. When a new or resumed thread inherits a model missing from the account's complete model
+  list, the runner uses the default model listed for that account.
 - **agent-cli** (the user's own CLI): one `agent-cli` process per turn, in the agent's own workspace
   `.agent-world-runner/agent-cli/<id>/`, with `--stream-off --tool-permission read --web-search false`.
   - The system prompt is written to the workspace's `AGENTS.md` before every turn. agent-cli adds
@@ -229,7 +239,7 @@ file to use other backends. It refuses (exit 1, nothing written) when `.agent-wo
     node's message older than the agent's own last message, when one agent owns several nodes.
     The generated patterns avoid both; custom graphs may not.
 - A changed model applies on the next turn in the same session. Removing `model` from a Codex
-  agent sends no model on resume, so the thread most likely keeps its previous one.
+  agent restores the CLI's model selection and account fallback.
 - A Claude Code or Codex session keeps the system prompt it started with; an edited prompt does
   not restart it. agent-cli applies an edited prompt on the next turn in the same chat. To apply an edited prompt, remove that agent's entry from
   `.agent-world-runner/sessions.json` between runs (a running run rewrites the file). The agent then starts
@@ -238,6 +248,8 @@ file to use other backends. It refuses (exit 1, nothing written) when `.agent-wo
 - If the backend no longer has the session (Claude "No conversation found…", Codex "no rollout found
   for thread id…", agent-cli "Missing chat session file…"), agent-world-runner starts a new one, sends the full
   scoped context and prints `@<agent> lost its earlier memory`. Other failures keep the session.
+- `CODEX_THREAD_BUSY` means another Codex process has the agent's thread open for writing.
+  Release that thread and retry in the same chat to finish the saved turn.
 - The router's context is per run; with `contextScope: global`, messages beyond `contextLimit` that
   arrive between two turns of an agent are never delivered (router behaviour).
 - Claude and Codex sessions persist in the CLIs' own stores, so they appear in Claude's `/resume`
@@ -248,8 +260,10 @@ file to use other backends. It refuses (exit 1, nothing written) when `.agent-wo
 
 State lives in `<world>/.agent-world-runner/` (safe to delete; deleting `sessions.json` forgets agent memory):
 
-- `lock` — one run per world at a time; a second command run is refused (the server queues its own
-  requests and refuses with 409 while a command run holds it).
+- `chats/<hash>/` — each isolated chat has its own copy of the files below and its own
+  `agent-world-state.json`. The shared conversation uses `.agent-world/agent-world-state.json`.
+  The CLI's `--reset` applies to the shared conversation.
+- `lock` — one run per conversation at a time across processes.
 - `sessions.json` — per agent: provider and session id. Files from earlier versions are read as
   well; their extra fields are dropped on the next write.
 - `inflight/` — every instruction the router returns, saved until the router accepts its
