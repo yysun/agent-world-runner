@@ -1,14 +1,13 @@
 {
   "agents": {
     "pro": {
-      "provider": "claude",
-      "model": "sonnet"
+      "provider": "codex"
     },
     "con": {
       "provider": "codex"
     },
     "judge": {
-      "provider": "claude"
+      "provider": "codex"
     }
   }
 }

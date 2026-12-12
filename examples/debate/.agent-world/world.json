@@ -7,24 +7,52 @@
     "mode": "host_delegated"
   },
   "workflow": {
-    "type": "sequential-pipeline",
+    "type": "debate-ping-pong-loop",
     "entry": "pro",
     "entryAgent": "pro",
     "nodes": {
-      "pro": {"agent": "pro", "instruction": "Make the affirmative case once, then hand off to con."},
-      "con": {"agent": "con", "instruction": "Answer the affirmative case once, then hand off to judge."},
-      "judge": {"agent": "judge", "instruction": "Weigh both sides, give a verdict, and end with the stop token."}
+      "pro": {
+        "agent": "pro",
+        "instruction": "Argue for the proposal in at most 150 words, answering con's last point."
+      },
+      "con": {
+        "agent": "con",
+        "instruction": "Argue against the proposal in at most 150 words, answering pro's last point."
+      },
+      "judge": {
+        "agent": "judge",
+        "instruction": "Weigh both sides and give a verdict with reasons."
+      }
     },
     "edges": {
-      "human": ["pro"],
-      "pro": ["con"],
-      "con": ["judge"],
+      "human": [
+        "pro"
+      ],
+      "pro": [
+        "con"
+      ],
+      "con": [
+        "pro",
+        "judge"
+      ],
       "judge": []
     }
   },
   "agents": {
-    "pro": {"role": "affirmative_debater", "promptPath": "prompts/pro.md", "contextScope": "agent"},
-    "con": {"role": "negative_debater", "promptPath": "prompts/con.md", "contextScope": "agent"},
-    "judge": {"role": "debate_judge", "promptPath": "prompts/judge.md", "contextScope": "global"}
+    "pro": {
+      "role": "the affirmative debater",
+      "promptPath": "prompts/pro.md",
+      "contextScope": "agent"
+    },
+    "con": {
+      "role": "the negative debater",
+      "promptPath": "prompts/con.md",
+      "contextScope": "agent"
+    },
+    "judge": {
+      "role": "the judge",
+      "promptPath": "prompts/judge.md",
+      "contextScope": "global"
+    }
   }
 }
