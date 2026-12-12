@@ -6,6 +6,7 @@ import {createAgentCliAdapter} from './adapters/agent-cli.ts';
 import {createClaudeAdapter} from './adapters/claude.ts';
 import {createCodexAdapter} from './adapters/codex.ts';
 import type {Adapter} from './adapters/common.ts';
+import {subscriptionAdapter} from './adapters/profiles.ts';
 import {loadConfig} from './config.ts';
 import {createRouterClient} from './router-client.ts';
 import {run, type Output} from './runner.ts';
@@ -13,8 +14,8 @@ import {openState, type State} from './state.ts';
 
 export type AdapterFactory = (state: State) => Record<string, Adapter>;
 const realAdapters: AdapterFactory = state => ({
-  claude: createClaudeAdapter({workdir: state.workdir}),
-  codex: createCodexAdapter({workdir: state.workdir}),
+  claude: subscriptionAdapter('claude', state.workdir, createClaudeAdapter),
+  codex: subscriptionAdapter('codex', state.workdir, createCodexAdapter),
   'agent-cli': createAgentCliAdapter({dir: path.join(state.dir, 'agent-cli')}),
 });
 

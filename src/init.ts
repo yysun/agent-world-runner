@@ -4,6 +4,7 @@
 // is written, so old router state never mixes with a new world.
 import {existsSync, mkdirSync, writeFileSync} from 'node:fs';
 import path from 'node:path';
+import {codexLogin} from './adapters/profiles.ts';
 import {routingGuidance} from './router/agent-world-router.cjs';
 import {patterns, type Pattern} from './templates/patterns.ts';
 
@@ -59,6 +60,6 @@ export function init(type: string | undefined, dir: string): number {
   write(configFile, JSON.stringify({agents}, null, 2) + '\n');
 
   console.log(`created world "${id}" (${type}):\n${written.map(file => `  ${file}`).join('\n')}`);
-  console.log(`Agents use Codex by default. Sign in with ChatGPT or edit agent-world-runner.json.\n  agent-world chat --world ${JSON.stringify(path.relative(process.cwd(), target) || '.')}`);
+  console.log(`Agents use Codex by default. Sign in with ChatGPT once for the runner profile or edit agent-world-runner.json.\n  (umask 077 && mkdir -p "$HOME/.agent-world-profiles/codex")\n  ${codexLogin}\n  agent-world chat --world ${JSON.stringify(path.relative(process.cwd(), target) || '.')}`);
   return 0;
 }

@@ -8,12 +8,18 @@ keeps its own session, so you can follow up without repeating the brief.
 
 ## Run your first debate
 
-You need **Node.js 22.18 or newer** and the **Codex CLI signed in with ChatGPT**.
+You need **Node.js 22.18 or newer** and the **Codex CLI**. Sign in with ChatGPT
+once for the runner. Its new conversations use a separate local history, even
+when you already use Codex in the desktop app. [Existing agents keep their original sessions](.docs/agent-world-runner.md#runner-profiles).
+
 Creating a world only writes local files. Sending a message uses your subscription
 for each agent turn.
 
 ```bash
 npm install -g agent-world
+(umask 077 && mkdir -p "$HOME/.agent-world-profiles/codex")
+CODEX_HOME="$HOME/.agent-world-profiles/codex" codex login
+
 agent-world init debate-ping-pong-loop --dir my-debate
 cd my-debate
 agent-world "Should our team of five move three services into one monorepo?"

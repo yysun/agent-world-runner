@@ -23,7 +23,7 @@ const calls = (bin: string) => existsSync(path.join(path.dirname(bin), 'calls.js
 const pidAlive = (pid: number) => { try { process.kill(pid, 0); return true; } catch { return false; } };
 
 function start(args: string[], bin: string, command = process.execPath) {
-  const child: ChildProcess = spawn(command, args, {env: {...process.env, CLAUDE_BIN: bin}, stdio: ['pipe', 'pipe', 'pipe']});
+  const child: ChildProcess = spawn(command, args, {env: {...process.env, HOME: path.dirname(bin), CLAUDE_BIN: bin}, stdio: ['pipe', 'pipe', 'pipe']});
   const io = {out: '', err: '', code: undefined as number | null | undefined};
   child.stdout!.on('data', chunk => { io.out += chunk; });
   child.stderr!.on('data', chunk => { io.err += chunk; });
@@ -85,7 +85,7 @@ test('a blocked run and a locked world print a reason and the chat continues', a
 
 test('chat refuses a bad world at startup and extra arguments', () => {
   const bin = fakeClaudeBin(replies);
-  const missing = spawnSync(process.execPath, [cli, 'chat', '--world', path.join(repo, 'no-such-world')], {encoding: 'utf8', env: {...process.env, CLAUDE_BIN: bin}, input: 'Hi\n'});
+  const missing = spawnSync(process.execPath, [cli, 'chat', '--world', path.join(repo, 'no-such-world')], {encoding: 'utf8', env: {...process.env, HOME: path.dirname(bin), CLAUDE_BIN: bin}, input: 'Hi\n'});
   assert.equal(missing.status, 1);
   assert.match(missing.stderr, /error: /);
   for (const args of [['chat', 'extra', 'words'], ['chat', '--port', '1']]) {
@@ -131,7 +131,7 @@ test('in a terminal, Ctrl-C stops the run and Ctrl-C at an empty prompt ends the
 });
 
 test('command words: mistyped commands are refused, messages and --world-first commands still work', async () => {
-  const bin = fakeClaudeBin(replies), env = {...process.env, CLAUDE_BIN: bin};
+  const bin = fakeClaudeBin(replies), env = {...process.env, HOME: path.dirname(bin), CLAUDE_BIN: bin};
   const run = (args: string[], cwd?: string) => spawnSync(process.execPath, [cli, ...args], {encoding: 'utf8', env, cwd, input: ''});
   for (const [args, hint] of [[['server', '--world', 'x'], 'serve'], [['chats'], 'chat'], [['int', 'broadcast'], 'init'], [['reset'], '--reset']] as const) {
     const result = run([...args]);

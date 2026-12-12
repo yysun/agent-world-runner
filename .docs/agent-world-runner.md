@@ -262,6 +262,52 @@ old config and prompts together. Older runners ignore the field and need the old
 
 ## Backends
 
+### Runner profiles
+
+New Codex and Claude Code sessions use separate local profiles. Each operating system user
+signs in once per backend across worlds. Run only the setup for the backend you use.
+
+**Codex** — sign in with ChatGPT.
+
+```bash
+(umask 077 && mkdir -p "$HOME/.agent-world-profiles/codex")
+CODEX_HOME="$HOME/.agent-world-profiles/codex" codex login
+```
+
+**Claude Code** — use your claude.ai subscription.
+
+```bash
+(umask 077 && mkdir -p "$HOME/.agent-world-profiles/claude")
+CLAUDE_CONFIG_DIR="$HOME/.agent-world-profiles/claude" claude auth login
+```
+
+Keep these variables scoped to the login command. The runner sets them for its child processes.
+Exporting them globally would point your interactive tools at the runner's history. Each profile
+has its own settings and model defaults. The runner never copies credentials. Login errors show
+the command to run. After signing in, the next request resumes unfinished work. A new CLI message
+also submits a new request, so avoid repeating a pending question.
+
+Under the [Codex](https://learn.chatgpt.com/docs/environments/network-file-systems) and
+[Claude Code](https://code.claude.com/docs/en/authentication#log-in-with-multiple-accounts)
+defaults, new sessions stay out of the personal desktop thread list and Claude Code's personal
+`/resume` list. This separates local histories only. Managed storage overrides, custom wrappers
+and service retention policies can affect where data lives. Keep the profile directories private,
+owned by your account, and free of symlinks. Protect them like credentials.
+
+**Upgrades.** IDs saved before isolation continue under their original CLI settings.
+Keep using the same environment for them. They remain visible in personal history and may
+update on follow-up. To start an agent in isolation without its earlier memory, first finish
+pending work, back up the conversation's `sessions.json` and remove only that agent's entry
+between runs. A new independent HTTP chat starts isolated. Reset keeps existing IDs.
+No personal history is moved or deleted.
+
+**Rollback.** Back up world state before upgrading. Older versions drop the profile field and
+may replace IDs they cannot find. Stop all writers and restore the matching pre-upgrade snapshot
+when rolling back. Keep a separate copy of newer state to resume with this version. Avoid running
+both versions on one world.
+
+### Provider behavior
+
 - **Claude:** Claude Code in `--print` mode with customizations, hooks, MCP, slash commands and all
   tools off. Runs only when `claude auth status` reports a claude.ai subscription login. The agent's
   system prompt goes with every call (`--system-prompt-file`), but a resumed session keeps the prompt
@@ -299,8 +345,8 @@ old config and prompts together. Older runners ignore the field and need the old
 ## Sessions and memory
 
 - An agent's first turn starts a session; later turns, runs and command invocations continue it.
-- The backends keep each session's history and memory. agent-world-runner stores only the provider and
-  session id per agent, and resuming a session keeps the backend's prompt cache warm.
+- The backends keep each session's history and memory. agent-world-runner stores the provider,
+  session id and, for isolated subscriptions, the owning profile per agent, and resuming a session keeps the backend's prompt cache warm.
 - A continued session receives the router's scoped context messages after the agent's own last
   message, or the whole scoped context when the agent has no message in it (its first turn of a
   run, since the router's context covers one run). It always receives the message that routed the
@@ -325,8 +371,8 @@ old config and prompts together. Older runners ignore the field and need the old
   Release that thread and retry in the same chat to finish the saved turn.
 - The router's context is per run; with `contextScope: global`, messages beyond `contextLimit` that
   arrive between two turns of an agent are never delivered (router behaviour).
-- Claude and Codex sessions persist in the CLIs' own stores, so they appear in Claude's `/resume`
-  list and Codex's thread list (cwd `.agent-world-runner/workdir`). agent-cli chats live in the agent's
+- Claude and Codex sessions persist in [their profiles](#runner-profiles) with the same working
+  folder (`.agent-world-runner/workdir`). agent-cli chats live in the agent's
   workspace, `.agent-world-runner/agent-cli/<id>/.agent-world/chats/<chat id>/`.
 
 ## Recovery and state
@@ -337,8 +383,9 @@ State lives in `<world>/.agent-world-runner/` (safe to delete; deleting `session
   `agent-world-state.json`. The shared conversation uses `.agent-world/agent-world-state.json`.
   The CLI's `--reset` applies to the shared conversation.
 - `lock` — one run per conversation at a time across processes.
-- `sessions.json` — per agent: provider and session id. Files from earlier versions are read as
-  well; their extra fields are dropped on the next write.
+- `sessions.json` — each agent has a provider and session id. New subscription sessions also
+  carry `"profile": "runner"`. An absent profile on a subscription ID selects the original CLI
+  environment. Other historical fields are dropped on the next write.
 - `inflight/` — every instruction the router returns, saved until the router accepts its
   completion, with the backend's answer once it exists.
 - `agent-cli/<id>/` — an agent-cli agent's workspace: `AGENTS.md`, its chats, and the

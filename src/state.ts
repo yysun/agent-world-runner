@@ -1,12 +1,12 @@
 // Runner-owned local state under <world>/.agent-world-runner/: run lock, agent sessions and in-flight turns.
-// Facts only (each agent's provider and backend session id, saved instructions and answers); the
+// Facts only (each agent's provider, profile and backend session id, saved instructions and answers); the
 // backends keep the sessions' history and memory. Writes are atomic.
 import {createHash} from 'node:crypto';
 import {existsSync, linkSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync} from 'node:fs';
 import path from 'node:path';
 import {ConfigError, afterMove} from './config.ts';
 
-export type SessionRecord = {provider: string; sessionId: string};
+export type SessionRecord = {provider: string; sessionId: string; profile?: 'runner'};
 export type Sessions = {agents: Record<string, SessionRecord>};
 export type Answer = {text: string; model: string};
 export type Inflight = {turnId: string; savedAt: string; instruction: any; answer?: Answer};
@@ -69,13 +69,16 @@ export function openState(world: string, chatId?: string) {
       try { const pid = Number(readFileSync(lockFile, 'utf8')); return pid && pid !== process.pid && alive(pid) ? pid : undefined; }
       catch { return undefined; }
     },
-    // Keeps only provider and session id, so files written by earlier versions still work.
+    // An absent profile keeps pre-isolation sessions in their original CLI home.
     loadSessions(): Sessions {
       let raw: any;
       try { raw = JSON.parse(readFileSync(sessionsFile, 'utf8')); } catch { return {agents: {}}; }
       const agents: Record<string, SessionRecord> = {};
       for (const [id, record] of Object.entries<any>(raw?.agents || {})) {
-        if (typeof record?.sessionId === 'string' && record.sessionId && typeof record.provider === 'string') agents[id] = {provider: record.provider, sessionId: record.sessionId};
+        if (typeof record?.sessionId === 'string' && record.sessionId && typeof record.provider === 'string') {
+          agents[id] = {provider: record.provider, sessionId: record.sessionId};
+          if (record.profile === 'runner') agents[id].profile = 'runner';
+        }
       }
       return {agents};
     },

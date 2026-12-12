@@ -462,9 +462,13 @@ test('aborting a claude turn kills its CLI process', async () => {
 const claudeWorld = () => makeWorld('debate', (_world, config) => { for (const id of Object.keys(config.agents)) config.agents[id] = {provider: 'claude'}; });
 const fakeReplies = {pro: debate.pro[0], con: debate.con[0], judge: debate.judge[0]};
 const cli = path.join(repo, 'src/cli.ts');
+function fakeEnv() {
+  const bin = fakeClaudeBin(fakeReplies);
+  return {...process.env, HOME: path.dirname(bin), CLAUDE_BIN: bin};
+}
 
 test('the command line runs a world through the claude CLI', () => {
-  const result = spawnSync(process.execPath, [cli, '--world', claudeWorld(), 'Monorepos?'], {encoding: 'utf8', env: {...process.env, CLAUDE_BIN: fakeClaudeBin(fakeReplies)}});
+  const result = spawnSync(process.execPath, [cli, '--world', claudeWorld(), 'Monorepos?'], {encoding: 'utf8', env: fakeEnv()});
   assert.equal(result.status, 0, result.stderr);
   assert.match(result.stdout, /@pro \(.*\):\nPro case\.[\s\S]*@judge[\s\S]*== done ==\nVerdict text/);
 });
@@ -486,7 +490,7 @@ test('a bad serve option prints usage; serve takes several worlds', async () => 
 test('agent-world-runner serve answers over HTTP and shuts down on SIGTERM', async () => {
   const dir = claudeWorld();
   const child: ChildProcess = spawn(process.execPath, [cli, 'serve', '--world', dir, '--port', '0'],
-    {env: {...process.env, CLAUDE_BIN: fakeClaudeBin(fakeReplies)}, stdio: ['ignore', 'ignore', 'pipe']});
+    {env: fakeEnv(), stdio: ['ignore', 'ignore', 'pipe']});
   try {
     let stderr = '';
     child.stderr!.on('data', chunk => { stderr += chunk; });
@@ -505,7 +509,7 @@ test('serve and the command line refuse at startup a world whose state folder st
   const dir = claudeWorld();
   mkdirSync(path.join(dir, '.llm-router'));
   await assert.rejects(startServer({worlds: [dir], port: 0}), /mv \.llm-router \.agent-world-runner/);
-  const result = spawnSync(process.execPath, [cli, '--world', dir, 'Question'], {encoding: 'utf8', env: {...process.env, CLAUDE_BIN: fakeClaudeBin(fakeReplies)}});
+  const result = spawnSync(process.execPath, [cli, '--world', dir, 'Question'], {encoding: 'utf8', env: fakeEnv()});
   assert.equal(result.status, 1);
   assert.match(result.stderr, /mv \.llm-router \.agent-world-runner\. Claude agents start with no memory/);
   assert.equal(existsSync(path.join(dir, '.agent-world-runner')), false);

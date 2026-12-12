@@ -1,6 +1,6 @@
 // Drives one agent-world-runner command run: recover saved turns, send the user's message, follow router results.
 // The router decides who speaks next; this loop only executes turns on each agent's backend session.
-// Backends keep each session's history and memory; agent-world-runner stores only the provider and session id.
+// Backends keep each session's history and memory; agent-world-runner stores only the provider, profile and session id.
 // Every returned instruction is saved under .agent-world-runner/inflight/ until the router accepts its
 // completion, so an interrupted run is finished by the next one instead of leaving the world stuck.
 import {agentId, type Config} from './config.ts';
@@ -98,10 +98,11 @@ export async function run(options: RunOptions): Promise<number> {
     const attempt = async (current?: SessionRecord) => {
       const text = turnText(instruction, {fresh: !current, isOwn});
       output.debug(`turn ${entry.turnId} @${id} session=${current?.sessionId || '(new)'}\n${text}`);
-      const reply = await options.adapters[agent.provider].send({id, sessionId: current?.sessionId, systemPrompt: String(instruction.systemPrompt ?? ''),
+      const reply = await options.adapters[agent.provider].send({id, sessionId: current?.sessionId, profile: current?.profile,
+        systemPrompt: String(instruction.systemPrompt ?? ''),
         text, agent, timeoutMs: options.timeoutMs || 600000, signal: options.signal,
         notice: message => output.notice(`@${id} · ${message}`)});
-      return {reply, record: {provider: agent.provider, sessionId: reply.sessionId}};
+      return {reply, record: {provider: agent.provider, sessionId: reply.sessionId, profile: reply.profile}};
     };
     let outcome;
     try { outcome = await attempt(record); }

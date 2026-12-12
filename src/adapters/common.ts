@@ -4,9 +4,9 @@
 import {spawn, type ChildProcess} from 'node:child_process';
 import type {AgentConfig} from '../config.ts';
 
-export type SendInput = {id: string; sessionId?: string; systemPrompt: string; text: string; agent: AgentConfig; timeoutMs: number; signal?: AbortSignal;
+export type SendInput = {id: string; sessionId?: string; profile?: 'runner'; systemPrompt: string; text: string; agent: AgentConfig; timeoutMs: number; signal?: AbortSignal;
   notice?: (text: string) => void};
-export type SendOutput = {sessionId: string; text: string; model: string};
+export type SendOutput = {sessionId: string; profile?: 'runner'; text: string; model: string};
 export type Adapter = {send(input: SendInput): Promise<SendOutput>};
 
 export class SessionLost extends Error { constructor() { super('SESSION_LOST'); } }
